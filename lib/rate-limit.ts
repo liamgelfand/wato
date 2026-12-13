@@ -102,3 +102,61 @@ export async function rateLimit(
   if (upstash) return upstash
   return memoryRateLimit(key, maxRequests, windowMs)
 }
+
+/**
+ * Build a namespaced limiter key: `<action>:<subject>`, where `action` names the route/behaviour
+ * (e.g. `upload-proof`) and `subject` is the user id, IP or normalised email. Every limiter must
+ * use its own action so unrelated routes/users never drain the same bucket.
+ */
+export function rateLimitKey(action: string, subject: string): string {
+  // Strip separators/control chars so a subject can't impersonate another action's namespace
+  const safe = subject.replace(/[^\w@.+\-]/g, '_').slice(0, 128)
+  return `rl:${action}:${safe}`
+}
+
+/** True when rate limiting is switched off (local dev / explicit opt-out). */
+export function isRateLimitDisabled(): boolean {
+  return process.env.DISABLE_RATE_LIMIT === 'true' || process.env.NODE_ENV === 'development'
+}
+
+/**
+ * Best-effort client IP, driven by deployment topology (headers are client-controllable):
+ *
+ * - `TRUSTED_PROXY_HOPS` (default 1): number of proxies in front of the app that each append the
+ *   address they saw to `x-forwarded-for`. The client is the Nth entry from the RIGHT, so
+ *   entries a client prepends cannot change the key. CDN + load balancer => 2.
+ *   `0` = app exposed directly: no header is trustworthy, all requests share the `anonymous` key.
+ * - `TRUST_X_REAL_IP=true`: only set when the edge proxy always overwrites `x-real-ip`; otherwise
+ *   a client can send its own and mint a new key per request.
+ */
+export function getClientIp(headers: Pick<Headers, 'get'>): string {
+  if (process.env.TRUST_X_REAL_IP === 'true') {
+    const real = headers.get('x-real-ip')?.trim()
+    if (real) return real
+  }
+
+  const parsed = Number.parseInt(process.env.TRUSTED_PROXY_HOPS ?? '1', 10)
+  const hops = Number.isNaN(parsed) ? 1 : Math.max(0, parsed)
+  if (hops === 0) return 'anonymous'
+
+  const forwarded = headers.get('x-forwarded-for')
+  if (forwarded) {
+    const parts = forwarded.split(',').map((p) => p.trim()).filter(Boolean)
+    if (parts.length > 0) return parts[Math.max(0, parts.length - hops)]
+  }
+  return 'anonymous'
+}
+
+/**
+ * Handler-level limiter (keyed by user id / email, so it still applies when the
+ * middleware key can be shared or evaded). Returns true if the request may proceed.
+ */
+export async function checkRateLimit(
+  key: string,
+  maxRequests: number,
+  windowMs: number
+): Promise<boolean> {
+  if (isRateLimitDisabled()) return true
+  const result = await rateLimit(key, maxRequests, windowMs)
+  return result.allowed
+}

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { readJsonBody } from '@/lib/http'
 import { getApiUser } from '@/lib/api-auth'
 import { prisma } from '@/lib/db'
 import { createChallengeSchema } from '@/lib/validations'
@@ -15,7 +16,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const body = await request.json()
+    const body = await readJsonBody(request)
     const validation = createChallengeSchema.safeParse(body)
     if (!validation.success) {
       return NextResponse.json(

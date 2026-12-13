@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import type { Session } from 'next-auth'
 import type { UserRole } from '@prisma/client'
 import { auth } from '@/lib/auth'
+import { prisma } from '@/lib/db'
 import { hasPermission, type Permission } from '@/lib/permissions'
 
 export class AuthError extends Error {
@@ -15,8 +16,28 @@ export class AuthError extends Error {
   }
 }
 
-export async function requireUser(): Promise<Session> {
+/**
+ * The session JWT carries role/username from sign-in time. Re-read them so demoted or
+ * deleted users lose access immediately instead of when the cookie expires.
+ */
+async function currentSession(): Promise<Session | null> {
   const session = await auth()
+  if (!session?.user?.id) return null
+
+  const user = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { role: true, username: true, avatarUrl: true },
+  })
+  if (!user) return null
+
+  return {
+    ...session,
+    user: { ...session.user, role: user.role, username: user.username, avatarUrl: user.avatarUrl },
+  }
+}
+
+export async function requireUser(): Promise<Session> {
+  const session = await currentSession()
   if (!session?.user) {
     redirect('/login')
   }
@@ -33,7 +54,7 @@ export async function requirePermission(permission: Permission): Promise<Session
 
 /** For server actions — throws instead of redirecting. */
 export async function requireActionPermission(permission: Permission): Promise<Session> {
-  const session = await auth()
+  const session = await currentSession()
   if (!session?.user) {
     throw new AuthError('Unauthorized', 401)
   }
@@ -57,7 +78,7 @@ export function requireApiPermission(
 }
 
 export async function requireApiUser(): Promise<Session | NextResponse> {
-  const session = await auth()
+  const session = await currentSession()
   if (!session?.user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }

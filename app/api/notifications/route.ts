@@ -11,7 +11,7 @@ export async function GET(request: Request) {
 
     const { searchParams } = new URL(request.url)
     const cursor = searchParams.get('cursor') ?? undefined
-    const limit = Math.min(parseInt(searchParams.get('limit') ?? '20'), 50)
+    const limit = Math.min(Math.max(parseInt(searchParams.get('limit') ?? '20', 10) || 20, 1), 50)
 
     const result = await getNotifications(user.id, limit, cursor)
     return NextResponse.json(result)

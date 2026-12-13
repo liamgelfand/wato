@@ -1,21 +1,22 @@
 import { NextResponse } from 'next/server'
-import { auth } from '@/lib/auth'
+import { readJsonBody } from '@/lib/http'
+import { getApiUser } from '@/lib/api-auth'
 import { prisma } from '@/lib/db'
 import { sendFriendRequestSchema } from '@/lib/validations'
 import { createNotification } from '@/lib/notifications'
 
 export async function POST(request: Request) {
   try {
-    const session = await auth()
+    const user = await getApiUser(request)
 
-    if (!session?.user) {
+    if (!user) {
       return NextResponse.json(
         { error: 'Unauthorized' },
         { status: 401 }
       )
     }
 
-    const body = await request.json()
+    const body = await readJsonBody(request)
     
     const validation = sendFriendRequestSchema.safeParse(body)
     if (!validation.success) {
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
     }
 
     const { username } = validation.data
-    const userId = session.user.id
+    const userId = user.id
 
     // Find user by username
     const targetUser = await prisma.user.findUnique({
@@ -72,6 +73,25 @@ export async function POST(request: Request) {
       }
     }
 
+    // A previously declined request can be re-sent by the original requester
+    // (re-using the row avoids a unique-constraint 500).
+    if (existing?.status === 'DECLINED' && existing.requesterId === userId) {
+      await prisma.friendship.update({ where: { id: existing.id }, data: { status: 'PENDING' } })
+      await createNotification({
+        userId: targetUser.id,
+        type: 'FRIEND_REQUEST',
+        referenceType: 'FRIENDSHIP',
+        referenceId: existing.id,
+        title: 'New friend request',
+        body: `${user.username} sent you a friend request`,
+      })
+      return NextResponse.json({ success: true }, { status: 201 })
+    }
+    if (existing?.status === 'DECLINED') {
+      // We declined their earlier request; replace that row with a request in our direction.
+      await prisma.friendship.delete({ where: { id: existing.id } })
+    }
+
     // Create friend request
     const friendship = await prisma.friendship.create({
       data: {
@@ -88,7 +108,7 @@ export async function POST(request: Request) {
       referenceType: 'FRIENDSHIP',
       referenceId: friendship.id,
       title: 'New friend request',
-      body: `${session.user.username} sent you a friend request`,
+      body: `${user.username} sent you a friend request`,
     })
 
     return NextResponse.json({ success: true }, { status: 201 })

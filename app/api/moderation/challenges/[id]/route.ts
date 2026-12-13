@@ -18,7 +18,7 @@ export async function POST(
   }
 
   const { id } = await params
-  const body = (await request.json()) as { action?: string }
+  const body = (await request.json().catch(() => ({}))) as { action?: string }
   const action = body.action
 
   if (action !== 'approve' && action !== 'reject') {
@@ -45,13 +45,16 @@ export async function POST(
   const approved = action === 'approve'
   const aiReviewNote = approved ? 'Approved by moderator.' : 'Rejected by moderator.'
 
-  await prisma.challenge.update({
-    where: { id },
+  const updated = await prisma.challenge.updateMany({
+    where: { id, status: 'PENDING_REVIEW' },
     data: {
       status: approved ? 'ACTIVE' : 'REJECTED',
       aiReviewNote,
     },
   })
+  if (updated.count !== 1) {
+    return NextResponse.json({ error: 'Challenge is not pending review' }, { status: 409 })
+  }
 
   await notifyChallengeReviewResult(
     challenge.creatorId,

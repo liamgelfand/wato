@@ -4,7 +4,8 @@ import { createAccessToken, rotateRefreshToken } from '@/lib/mobile-tokens'
 
 export async function POST(request: Request) {
   try {
-    const { refreshToken } = await request.json()
+    const body = await request.json().catch(() => null)
+    const refreshToken = typeof body?.refreshToken === 'string' ? body.refreshToken : ''
     if (!refreshToken) {
       return NextResponse.json({ error: 'Refresh token required' }, { status: 400 })
     }

@@ -238,6 +238,7 @@ model Attempt {
   @@index([challengeId])
   @@index([status])
   @@index([createdAt])
+  @@index([userId, challengeId, status])
 }
 
 model FeedImpression {
@@ -379,6 +380,7 @@ model Message {
   @@index([threadId])
   @@index([senderId])
   @@index([createdAt])
+  @@index([threadId, createdAt])
 }
 
 model Report {
@@ -430,6 +432,7 @@ model Notification {
   @@index([userId])
   @@index([read])
   @@index([createdAt])
+  @@index([userId, read, createdAt])
 }
 
 model UserStreak {

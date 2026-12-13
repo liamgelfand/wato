@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { readJsonBody } from '@/lib/http'
 import { z } from 'zod'
 import { getApiUser } from '@/lib/api-auth'
 import { getUserBadges } from '@/lib/badges'
@@ -128,7 +129,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const body = await request.json()
+  const body = await readJsonBody(request)
   const validation = updateProfileSchema.safeParse(body)
   if (!validation.success) {
     return NextResponse.json(

@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server'
+import { readJsonBody } from '@/lib/http'
 import { prisma } from '@/lib/db'
 import { submitVerificationVoteSchema } from '@/lib/validations'
-import { awardPoints } from '@/lib/points'
+import { awardPoints, rejectPendingAttempt, AttemptNotPendingError } from '@/lib/points'
 import { createNotification } from '@/lib/notifications'
 import { requireApiPermission, requireApiUser } from '@/lib/auth-guards'
 import { Permissions } from '@/lib/permissions'
-import type { VerificationVoteType } from '@prisma/client'
+import type { Prisma, VerificationVoteType } from '@prisma/client'
 
 export async function POST(
   request: Request,
@@ -19,11 +20,11 @@ export async function POST(
     const denied = requireApiPermission(session.user.role, Permissions.ATTEMPTS_VERIFY)
     if (denied) return denied
 
-    const body = await request.json()
+    const body = await readJsonBody(request)
 
     const validation = submitVerificationVoteSchema.safeParse({
       attemptId: routeAttemptId,
-      ...body,
+      ...(typeof body === 'object' && body !== null ? body : {}),
     })
 
     if (!validation.success) {
@@ -74,22 +75,28 @@ export async function POST(
       )
     }
 
-    await prisma.verificationVote.create({
-      data: {
-        attemptId,
-        voterId: session.user.id,
-        vote: vote as VerificationVoteType,
-        reason: reason || null,
-      },
-    })
+    // The vote is written inside the same transaction that claims the attempt, so a reviewer who
+    // loses a race (or whose claim fails) leaves no stray VerificationVote behind.
+    const recordVote = async (tx: Prisma.TransactionClient) => {
+      await tx.verificationVote.create({
+        data: {
+          attemptId,
+          voterId: session.user.id,
+          vote: vote as VerificationVoteType,
+          reason: reason || null,
+        },
+      })
+    }
 
     if (vote === 'VERIFY') {
-      await awardPoints(attempt.userId, attemptId, attempt.challenge.points)
+      await awardPoints(attempt.userId, attemptId, attempt.challenge.points, recordVote)
     } else {
-      await prisma.attempt.update({
-        where: { id: attemptId },
-        data: { status: 'REJECTED' },
-      })
+      if (!(await rejectPendingAttempt(attemptId, recordVote))) {
+        return NextResponse.json(
+          { error: 'Attempt is not pending verification' },
+          { status: 409 }
+        )
+      }
       await createNotification({
         userId: attempt.userId,
         type: 'ATTEMPT_REJECTED',
@@ -104,6 +111,13 @@ export async function POST(
 
     return NextResponse.json({ success: true })
   } catch (error) {
+    if ((error as { code?: string }).code === 'P2002') {
+      // Concurrent duplicate vote by the same reviewer; the transaction rolled back
+      return NextResponse.json({ error: 'You have already reviewed this attempt' }, { status: 400 })
+    }
+    if (error instanceof AttemptNotPendingError) {
+      return NextResponse.json({ error: error.message }, { status: 409 })
+    }
     console.error('Verification vote error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }

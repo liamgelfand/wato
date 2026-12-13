@@ -59,6 +59,9 @@ function validateEnv() {
 
   try {
     const env = envSchema.parse(process.env)
+    if (env.NODE_ENV === 'production' && /change-me|placeholder|test-secret/i.test(env.NEXTAUTH_SECRET)) {
+      throw new Error('NEXTAUTH_SECRET is still a placeholder value; generate one with `openssl rand -base64 48`')
+    }
     return env
   } catch (error) {
     console.error('❌ Invalid environment variables:')

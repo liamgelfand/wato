@@ -14,6 +14,7 @@ export async function GET(request: Request) {
   if (scope === 'public') {
     if (period === 'alltime') {
       const users = await prisma.user.findMany({
+        where: { OR: [{ isPrivate: false }, { id: user.id }] },
         select: { id: true, username: true, name: true, avatarUrl: true, totalPoints: true },
         orderBy: { totalPoints: 'desc' },
         take: 50,
@@ -24,8 +25,13 @@ export async function GET(request: Request) {
     oneWeekAgo.setDate(oneWeekAgo.getDate() - 7)
     const weekly = await prisma.pointsLedger.groupBy({
       by: ['userId'],
-      where: { createdAt: { gte: oneWeekAgo } },
+      where: {
+        createdAt: { gte: oneWeekAgo },
+        user: { OR: [{ isPrivate: false }, { id: user.id }] },
+      },
       _sum: { points: true },
+      orderBy: { _sum: { points: 'desc' } },
+      take: 50,
     })
     const sorted = weekly
       .map((w) => ({ userId: w.userId, points: w._sum.points ?? 0 }))

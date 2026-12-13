@@ -12,26 +12,36 @@ import { FriendSuggestions } from '@/components/friends/friend-suggestions'
 import { MessageFriendButton } from '@/components/friends/message-friend-button'
 import { getFriendSuggestions } from '@/lib/friend-suggestions'
 
+// Server actions are public POST endpoints: authenticate and scope every write to the caller.
 async function acceptFriendRequest(requestId: string) {
   'use server'
-  await prisma.friendship.update({
-    where: { id: requestId },
+  const session = await auth()
+  if (!session?.user?.id) return
+  await prisma.friendship.updateMany({
+    where: { id: String(requestId), addresseeId: session.user.id, status: 'PENDING' },
     data: { status: 'ACCEPTED' },
   })
 }
 
 async function declineFriendRequest(requestId: string) {
   'use server'
-  await prisma.friendship.update({
-    where: { id: requestId },
+  const session = await auth()
+  if (!session?.user?.id) return
+  await prisma.friendship.updateMany({
+    where: { id: String(requestId), addresseeId: session.user.id, status: 'PENDING' },
     data: { status: 'DECLINED' },
   })
 }
 
 async function removeFriend(friendshipId: string) {
   'use server'
-  await prisma.friendship.delete({
-    where: { id: friendshipId },
+  const session = await auth()
+  if (!session?.user?.id) return
+  await prisma.friendship.deleteMany({
+    where: {
+      id: String(friendshipId),
+      OR: [{ requesterId: session.user.id }, { addresseeId: session.user.id }],
+    },
   })
 }
 
