@@ -5,6 +5,7 @@
   "type": "module",
   "engines": { "node": ">=20.11.0" },
   "scripts": {
+    "predev": "npm run build -w @wato/contracts",
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",

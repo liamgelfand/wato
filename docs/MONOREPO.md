@@ -48,9 +48,10 @@ this table by name only.
 - `src/routes` route modules (only `/health` for now)
 - `src/app.ts` builds the app (used by tests via `inject`); `src/server.ts` starts it with graceful shutdown on SIGINT/SIGTERM
 
-`@wato/contracts` is consumed from its built `dist/`; Vitest aliases it to source
-so tests need no prior build. Run `npm run build -w @wato/contracts` before
-typechecking or building the API.
+`@wato/contracts` is consumed from its built `dist/`. `npm run dev:api` rebuilds it
+automatically (`predev`), and Vitest aliases it to source so tests need no prior
+build. Run `npm run build -w @wato/contracts` yourself before typechecking or
+building the API. Changes to contracts while `dev:api` is running need a rebuild.
 
 ## Intentionally not done yet
 
