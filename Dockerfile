@@ -4,6 +4,9 @@
 FROM node:20-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
+# Every npm workspace manifest must be copied here or `npm ci` fails on a lockfile mismatch.
+COPY apps/api/package.json ./apps/api/
+COPY packages/contracts/package.json ./packages/contracts/
 RUN npm ci
 
 # --- Build ---

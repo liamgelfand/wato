@@ -1,12 +1,12 @@
 # Dependencies
-node_modules
+**/node_modules
 mobile
 npm-debug.log*
 
 # Build & test artifacts
 .next
 out
-dist
+**/dist
 build
 coverage
 test-results
