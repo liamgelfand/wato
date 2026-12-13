@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server'
+import { readJsonBody } from '@/lib/http'
 import { getApiUser } from '@/lib/api-auth'
 import { prisma } from '@/lib/db'
 import { sendMessageSchema } from '@/lib/validations'
 import { createNotification } from '@/lib/notifications'
+import { areFriends } from '@/lib/friends'
 
 export async function POST(
   request: Request,
@@ -20,11 +22,11 @@ export async function POST(
     }
 
     const userId = user.id
-    const body = await request.json()
+    const body = await readJsonBody(request)
     
     const validation = sendMessageSchema.safeParse({
       threadId: routeThreadId,
-      ...body,
+      ...(typeof body === 'object' && body !== null ? body : {}),
     })
 
     if (!validation.success) {
@@ -51,6 +53,15 @@ export async function POST(
     if (thread.userAId !== userId && thread.userBId !== userId) {
       return NextResponse.json(
         { error: 'Unauthorized' },
+        { status: 403 }
+      )
+    }
+
+    // Friendship can end after the thread was created (unfollow / remove friend)
+    const otherId = thread.userAId === userId ? thread.userBId : thread.userAId
+    if (!(await areFriends(userId, otherId))) {
+      return NextResponse.json(
+        { error: 'You must be friends to send messages' },
         { status: 403 }
       )
     }

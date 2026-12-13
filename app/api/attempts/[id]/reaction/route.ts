@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { readJsonBody } from '@/lib/http'
 import { getApiUser } from '@/lib/api-auth'
 import { prisma } from '@/lib/db'
 import { attemptReactionSchema } from '@/lib/validations'
@@ -23,7 +24,7 @@ export async function POST(
       return NextResponse.json({ error: 'Cannot react to this attempt' }, { status: 403 })
     }
 
-    const body = await request.json()
+    const body = await readJsonBody(request)
     const validation = attemptReactionSchema.safeParse(body)
     if (!validation.success) {
       return NextResponse.json(

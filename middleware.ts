@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
-import { rateLimit } from '@/lib/rate-limit'
+import { rateLimit, rateLimitKey, getClientIp, isRateLimitDisabled } from '@/lib/rate-limit'
 import { applyCorsHeaders, corsHeaders } from '@/lib/cors'
 
 function withCors(request: NextRequest, response: NextResponse): NextResponse {
@@ -20,25 +20,54 @@ export async function middleware(request: NextRequest) {
   }
 
   if (isApi) {
-    if (request.nextUrl.pathname.startsWith('/api/auth')) {
+    const pathname = request.nextUrl.pathname
+
+    if (isRateLimitDisabled()) {
       return withCors(request, NextResponse.next())
     }
 
-    const skipRateLimit =
-      process.env.DISABLE_RATE_LIMIT === 'true' ||
-      process.env.NODE_ENV === 'development'
+    const identifier = getClientIp(request.headers)
 
-    if (skipRateLimit) {
-      return withCors(request, NextResponse.next())
+    // Credential-guessing / account-creation endpoints get a strict per-IP limit.
+    // (Other /api/auth/* paths such as session and csrf stay unlimited.)
+    const isCredentialEndpoint =
+      pathname.startsWith('/api/auth/mobile/') ||
+      pathname === '/api/auth/register' ||
+      (pathname === '/api/auth/callback/credentials' && request.method === 'POST')
+    if (isCredentialEndpoint) {
+      // One bucket per endpoint: refreshing a token must not consume the login/register budget
+      const authAction =
+        pathname === '/api/auth/register'
+          ? 'register'
+          : pathname === '/api/auth/mobile/login'
+            ? 'mobile-login'
+            : pathname === '/api/auth/mobile/refresh'
+              ? 'mobile-refresh'
+              : pathname === '/api/auth/callback/credentials'
+                ? 'web-login'
+                : 'mobile-other'
+      const limit = await rateLimit(rateLimitKey(`auth-${authAction}-ip`, identifier), 10, 60 * 1000)
+      if (!limit.allowed) {
+        return withCors(
+          request,
+          NextResponse.json(
+            {
+              error: 'Rate limit exceeded',
+              message: 'Too many attempts. Please try again later',
+              retryAfter: Math.ceil((limit.reset - Date.now()) / 1000),
+            },
+            { status: 429 }
+          )
+        )
+      }
     }
 
-    const identifier =
-      request.headers.get('x-forwarded-for') ||
-      request.headers.get('x-real-ip') ||
-      'anonymous'
+    if (pathname.startsWith('/api/auth')) {
+      return withCors(request, NextResponse.next())
+    }
 
     if (request.nextUrl.pathname.includes('/challenges/create')) {
-      const limit = await rateLimit(`create-challenge:${identifier}`, 10, 24 * 60 * 60 * 1000)
+      const limit = await rateLimit(rateLimitKey('create-challenge-ip', identifier), 10, 24 * 60 * 60 * 1000)
       if (!limit.allowed) {
         return withCors(
           request,
@@ -55,7 +84,7 @@ export async function middleware(request: NextRequest) {
     }
 
     if (request.nextUrl.pathname.includes('/friends/send-request')) {
-      const limit = await rateLimit(`friend-request:${identifier}`, 5, 60 * 60 * 1000)
+      const limit = await rateLimit(rateLimitKey('friend-request-ip', identifier), 5, 60 * 60 * 1000)
       if (!limit.allowed) {
         return withCors(
           request,
@@ -71,8 +100,10 @@ export async function middleware(request: NextRequest) {
       }
     }
 
-    if (request.nextUrl.pathname.includes('/messages') && request.method === 'POST') {
-      const limit = await rateLimit(`message:${identifier}`, 20, 60 * 1000)
+    if (request.nextUrl.pathname.startsWith('/api/messages') && request.method === 'POST') {
+      // Sending messages and opening threads are different actions: separate buckets
+      const messageAction = pathname.endsWith('/send') ? 'message-send-ip' : 'message-thread-ip'
+      const limit = await rateLimit(rateLimitKey(messageAction, identifier), 20, 60 * 1000)
       if (!limit.allowed) {
         return withCors(
           request,
@@ -88,7 +119,7 @@ export async function middleware(request: NextRequest) {
       }
     }
 
-    const limit = await rateLimit(`api-general:${identifier}`, 100, 60 * 1000)
+    const limit = await rateLimit(rateLimitKey('api-general-ip', identifier), 100, 60 * 1000)
     if (!limit.allowed) {
       return withCors(
         request,

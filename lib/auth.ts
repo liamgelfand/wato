@@ -3,6 +3,7 @@ import CredentialsProvider from 'next-auth/providers/credentials'
 import GoogleProvider from 'next-auth/providers/google'
 import { PrismaAdapter } from '@auth/prisma-adapter'
 import { prisma } from './db'
+import { checkRateLimit, rateLimitKey } from './rate-limit'
 import bcrypt from 'bcryptjs'
 import type { UserRole } from '@prisma/client'
 
@@ -20,6 +21,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       },
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) {
+          throw new Error('Invalid credentials')
+        }
+
+        if (!(await checkRateLimit(rateLimitKey('login-account', String(credentials.email).toLowerCase()), 10, 15 * 60 * 1000))) {
           throw new Error('Invalid credentials')
         }
 

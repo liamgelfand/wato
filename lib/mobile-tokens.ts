@@ -113,32 +113,17 @@ export async function rotateRefreshToken(raw: string): Promise<{
   newRefreshToken: string
 } | null> {
   const tokenHash = createHash('sha256').update(raw).digest('hex')
-  const record = await prisma.mobileRefreshToken.findUnique({
-    where: { tokenHash },
-    include: {
-      user: {
-        select: {
-          id: true,
-          email: true,
-          username: true,
-          name: true,
-          role: true,
-          avatarUrl: true,
-        },
-      },
-    },
-  })
+  const record = await prisma.mobileRefreshToken.findUnique({ where: { tokenHash } })
+  if (!record) return null
 
-  if (!record || record.expiresAt < new Date()) {
-    if (record) {
-      await prisma.mobileRefreshToken.delete({ where: { id: record.id } })
-    }
-    return null
-  }
+  // Atomic single-use: only one concurrent caller can delete the row, so a refresh token
+  // can never be exchanged twice (the loser of a race gets null).
+  const consumed = await prisma.mobileRefreshToken.deleteMany({ where: { id: record.id } })
+  if (consumed.count !== 1) return null
 
-  await prisma.mobileRefreshToken.delete({ where: { id: record.id } })
+  if (record.expiresAt < new Date()) return null
+
   const newRefreshToken = await createRefreshToken(record.userId)
-
   return { userId: record.userId, newRefreshToken }
 }
 

@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { getApiUser } from '@/lib/api-auth'
 import { prisma } from '@/lib/db'
 import { storage } from '@/lib/storage'
+import { contentMatchesMimeType, type ProofMimeType } from '@/lib/proof-files'
+import { checkRateLimit, rateLimitKey } from '@/lib/rate-limit'
 
 const AVATAR_MIME = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
@@ -12,10 +14,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const formData = await request.formData()
-    const file = formData.get('file') as File | null
+    if (!(await checkRateLimit(rateLimitKey('upload-avatar-user', user.id), 10, 60 * 60 * 1000))) {
+      return NextResponse.json({ error: 'Too many uploads. Please try again later' }, { status: 429 })
+    }
 
-    if (!file) {
+    const formData = await request.formData()
+    const file = formData.get('file')
+
+    if (!(file instanceof File)) {
       return NextResponse.json({ error: 'Missing file' }, { status: 400 })
     }
 
@@ -29,10 +35,19 @@ export async function POST(request: Request) {
 
     const ext = mimeType === 'image/png' ? '.png' : mimeType === 'image/webp' ? '.webp' : '.jpg'
     const filePath = `avatars/${user.id}${ext}`
+    if (file.size > 5 * 1024 * 1024) {
+      return NextResponse.json({ error: 'Image must be under 5MB.' }, { status: 400 })
+    }
     const buffer = Buffer.from(await file.arrayBuffer())
 
     if (buffer.length > 5 * 1024 * 1024) {
       return NextResponse.json({ error: 'Image must be under 5MB.' }, { status: 400 })
+    }
+    if (!contentMatchesMimeType(buffer, mimeType as ProofMimeType)) {
+      return NextResponse.json(
+        { error: 'Please upload a JPG, PNG, or WebP image.' },
+        { status: 400 }
+      )
     }
 
     const avatarUrl = await storage().uploadFile(buffer, filePath, mimeType)

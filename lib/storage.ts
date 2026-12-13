@@ -41,8 +41,12 @@ class LocalStorageProvider implements StorageProvider {
   }
 
   async deleteFile(filePath: string): Promise<void> {
-    const fullPath = path.join(this.uploadsDir, filePath)
-    
+    const root = path.resolve(this.uploadsDir)
+    const fullPath = path.resolve(root, filePath)
+    if (!fullPath.startsWith(root + path.sep)) {
+      throw new Error('Invalid storage path')
+    }
+
     try {
       await unlink(fullPath)
     } catch (error) {
@@ -148,4 +152,36 @@ export function storage(): StorageProvider {
     storageInstance = getStorageProvider()
   }
   return storageInstance
+}
+
+/**
+ * Recover the storage key from a URL we previously returned from `uploadFile`
+ * (`/uploads/<key>` locally, or an S3 / S3-compatible object URL). Returns null if unrecognised.
+ */
+function safeDecode(value: string): string | null {
+  try {
+    return decodeURIComponent(value) || null
+  } catch {
+    // Malformed percent-encoding: treat as an unrecognised URL rather than throwing
+    return null
+  }
+}
+
+export function storageKeyFromUrl(url: string | null | undefined): string | null {
+  if (!url) return null
+  if (url.startsWith('/uploads/')) {
+    return safeDecode(url.slice('/uploads/'.length))
+  }
+
+  const bucket = process.env.AWS_S3_BUCKET
+  if (!bucket) return null
+  const endpoint = process.env.S3_ENDPOINT
+  if (endpoint && url.startsWith(`${endpoint}/${bucket}/`)) {
+    return safeDecode(url.slice(`${endpoint}/${bucket}/`.length))
+  }
+  const prefix = `https://${bucket}.s3.${process.env.AWS_S3_REGION}.amazonaws.com/`
+  if (url.startsWith(prefix)) {
+    return safeDecode(url.slice(prefix.length))
+  }
+  return null
 }

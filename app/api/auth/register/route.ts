@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server'
+import { readJsonBody } from '@/lib/http'
 import bcrypt from 'bcryptjs'
 import { prisma } from '@/lib/db'
 import { registerSchema } from '@/lib/validations'
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json()
+    const body = await readJsonBody(request)
     
     // Validate input
     const validation = registerSchema.safeParse(body)
@@ -44,7 +45,7 @@ export async function POST(request: Request) {
     }
 
     // Hash password
-    const hashedPassword = await bcrypt.hash(password, 10)
+    const hashedPassword = await bcrypt.hash(password, 12)
 
     // Create user
     const user = await prisma.user.create({
@@ -61,6 +62,13 @@ export async function POST(request: Request) {
       { status: 201 }
     )
   } catch (error) {
+    // Lost a race with a concurrent registration for the same email/username
+    if ((error as { code?: string }).code === 'P2002') {
+      return NextResponse.json(
+        { error: 'Email or username already in use' },
+        { status: 400 }
+      )
+    }
     console.error('Registration error:', error)
     return NextResponse.json(
       { error: 'Internal server error' },

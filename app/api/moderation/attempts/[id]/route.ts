@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getApiUser } from '@/lib/api-auth'
 import { prisma } from '@/lib/db'
-import { awardPoints } from '@/lib/points'
+import { awardPoints, rejectPendingAttempt, AttemptNotPendingError } from '@/lib/points'
 import { createNotification } from '@/lib/notifications'
 import { hasPermission, Permissions } from '@/lib/permissions'
 
@@ -19,7 +19,7 @@ export async function POST(
   }
 
   const { id } = await params
-  const body = (await request.json()) as { action?: string; reason?: string }
+  const body = (await request.json().catch(() => ({}))) as { action?: string; reason?: string }
   const action = body.action
 
   if (action !== 'approve' && action !== 'reject') {
@@ -44,12 +44,18 @@ export async function POST(
   }
 
   if (action === 'approve') {
-    await awardPoints(attempt.userId, id, attempt.challenge.points)
+    try {
+      await awardPoints(attempt.userId, id, attempt.challenge.points)
+    } catch (error) {
+      if (error instanceof AttemptNotPendingError) {
+        return NextResponse.json({ error: 'Attempt is not pending' }, { status: 409 })
+      }
+      throw error
+    }
   } else {
-    await prisma.attempt.update({
-      where: { id },
-      data: { status: 'REJECTED' },
-    })
+    if (!(await rejectPendingAttempt(id))) {
+      return NextResponse.json({ error: 'Attempt is not pending' }, { status: 409 })
+    }
     await createNotification({
       userId: attempt.userId,
       type: 'ATTEMPT_REJECTED',

@@ -56,9 +56,11 @@ export async function GET(
       )
     }
 
-    const messages = await prisma.message.findMany({
+    // Latest 500 messages, returned oldest-first (unbounded history otherwise)
+    const latest = await prisma.message.findMany({
       where: { threadId },
-      orderBy: { createdAt: 'asc' },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
       include: {
         sender: {
           select: {
@@ -69,6 +71,7 @@ export async function GET(
         },
       },
     })
+    const messages = latest.reverse()
 
     const messageIds = messages.map((message) => message.id)
 

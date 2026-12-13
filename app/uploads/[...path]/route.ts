@@ -11,11 +11,16 @@ function getUploadsDir(): string {
 async function readUploadFile(filePath: string, fileName: string): Promise<NextResponse> {
   const buffer = await readFileAsync(filePath)
   const mimeType = resolveProofMimeType(fileName, '') || 'application/octet-stream'
+  const attachment = mimeType === 'application/octet-stream'
 
   return new NextResponse(buffer, {
     headers: {
       'Content-Type': mimeType,
       'Cache-Control': 'public, max-age=86400',
+      // Untrusted user content: never let a browser sniff it into something executable.
+      'X-Content-Type-Options': 'nosniff',
+      ...(attachment ? { 'Content-Disposition': 'attachment' } : {}),
+      'Content-Security-Policy': "default-src 'none'; sandbox",
     },
   })
 }

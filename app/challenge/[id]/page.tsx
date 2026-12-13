@@ -17,8 +17,13 @@ interface PageProps {
   params: Promise<{ id: string }>
 }
 
-async function attemptChallenge(challengeId: string, userId: string) {
+async function attemptChallenge(challengeId: string) {
   'use server'
+
+  // Never trust a caller-supplied user id: server actions are public POST endpoints.
+  const session = await auth()
+  if (!session?.user?.id) return
+  const userId = session.user.id
 
   const challenge = await prisma.challenge.findUnique({
     where: { id: challengeId },
@@ -37,9 +42,17 @@ async function attemptChallenge(challengeId: string, userId: string) {
     if (!prereqDone) return
   }
 
-  const attempt = await prisma.attempt.create({
-    data: { userId, challengeId, status: 'DRAFT' },
+  const existingDraft = await prisma.attempt.findFirst({
+    where: { userId, challengeId, status: { in: ['DRAFT', 'PENDING', 'APPROVED'] } },
+    select: { id: true, status: true },
   })
+  if (existingDraft && existingDraft.status !== 'DRAFT') redirect(`/attempt/${existingDraft.id}`)
+
+  const attempt =
+    existingDraft ??
+    (await prisma.attempt.create({
+      data: { userId, challengeId, status: 'DRAFT' },
+    }))
 
   redirect(`/attempt/${attempt.id}`)
 }
@@ -92,7 +105,7 @@ export default async function ChallengePage({ params }: PageProps) {
     ? challenge.creator.name.split(' ').map((n) => n[0]).join('').toUpperCase()
     : challenge.creator.username.substring(0, 2).toUpperCase()
 
-  const attemptAction = attemptChallenge.bind(null, challenge.id, session.user.id)
+  const attemptAction = attemptChallenge.bind(null, challenge.id)
   const categoryKey = challenge.category as ChallengeCategoryName
   const isActive = challenge.status === 'ACTIVE'
 

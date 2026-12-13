@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { readJsonBody } from '@/lib/http'
 import { getApiUser } from '@/lib/api-auth'
 import { prisma } from '@/lib/db'
 import { attemptCommentSchema } from '@/lib/validations'
@@ -22,7 +23,7 @@ export async function POST(
       return NextResponse.json({ error: 'Cannot comment on this attempt' }, { status: 403 })
     }
 
-    const body = await request.json()
+    const body = await readJsonBody(request)
     const validation = attemptCommentSchema.safeParse(body)
     if (!validation.success) {
       return NextResponse.json(

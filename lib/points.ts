@@ -1,16 +1,58 @@
+import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
 import { createNotification } from './notifications'
 import { checkAndAwardBadges } from './badges'
 import { recordStreakActivity } from './streaks'
 import { getFriendIds } from './friends'
 
+export class AttemptNotPendingError extends Error {
+  constructor() {
+    super('Attempt is not pending verification')
+    this.name = 'AttemptNotPendingError'
+  }
+}
+
+/**
+ * Atomically move a PENDING attempt to REJECTED. Returns false if it was no longer pending
+ * (already reviewed by someone else), so a concurrent approve/reject cannot flip the result.
+ */
+export async function rejectPendingAttempt(
+  attemptId: string,
+  /** Runs in the same transaction, only if the attempt was claimed (e.g. to record the vote). */
+  withinTransaction?: (tx: Prisma.TransactionClient) => Promise<void>
+): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    const result = await tx.attempt.updateMany({
+      where: { id: attemptId, status: 'PENDING' },
+      data: { status: 'REJECTED' },
+    })
+    if (result.count !== 1) return false
+    if (withinTransaction) await withinTransaction(tx)
+    return true
+  })
+}
+
+/** Approve a PENDING attempt and credit the ledger exactly once. Throws AttemptNotPendingError otherwise. */
 export async function awardPoints(
   userId: string,
   attemptId: string,
-  points: number
+  points: number,
+  /** Runs in the same transaction, only if the attempt was claimed (e.g. to record the vote). */
+  withinTransaction?: (tx: Prisma.TransactionClient) => Promise<void>
 ): Promise<void> {
   // Use a transaction to ensure atomicity
   await prisma.$transaction(async (tx) => {
+    // Claim the attempt first: the conditional update is the lock that serialises concurrent
+    // reviewers, and refuses drafts / rejected / already-approved attempts.
+    const claimed = await tx.attempt.updateMany({
+      where: { id: attemptId, userId, status: 'PENDING' },
+      data: { status: 'APPROVED' },
+    })
+    if (claimed.count !== 1) {
+      throw new AttemptNotPendingError()
+    }
+    if (withinTransaction) await withinTransaction(tx)
+
     // Check if points have already been awarded for this attempt
     const existing = await tx.pointsLedger.findUnique({
       where: { attemptId },
@@ -36,14 +78,6 @@ export async function awardPoints(
         totalPoints: {
           increment: points,
         },
-      },
-    })
-
-    // Update attempt status to APPROVED
-    await tx.attempt.update({
-      where: { id: attemptId },
-      data: {
-        status: 'APPROVED',
       },
     })
   })

@@ -2,21 +2,29 @@ import { NextResponse } from 'next/server'
 import bcrypt from 'bcryptjs'
 import { prisma } from '@/lib/db'
 import { createAccessToken, createRefreshToken } from '@/lib/mobile-tokens'
+import { checkRateLimit, rateLimitKey } from '@/lib/rate-limit'
+import { loginSchema } from '@/lib/validations'
+
+// Compared against when the account does not exist so response time doesn't reveal it.
+const DUMMY_HASH = '$2b$10$J4Hk21vrJg8GszaCePKT6OnqD7sqWZ0LdrDFqGK3FbtKMKsduwonC'
 
 export async function POST(request: Request) {
   try {
-    const { email, password } = await request.json()
-    if (!email || !password) {
+    const body = await request.json().catch(() => null)
+    const parsed = loginSchema.safeParse(body)
+    if (!parsed.success) {
       return NextResponse.json({ error: 'Email and password required' }, { status: 400 })
+    }
+    const { email, password } = parsed.data
+
+    // Per-account throttle on top of the per-IP middleware limit (defeats distributed guessing)
+    if (!(await checkRateLimit(rateLimitKey('login-account', email.toLowerCase()), 10, 15 * 60 * 1000))) {
+      return NextResponse.json({ error: 'Too many attempts. Try again later' }, { status: 429 })
     }
 
     const user = await prisma.user.findUnique({ where: { email } })
-    if (!user?.password) {
-      return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 })
-    }
-
-    const valid = await bcrypt.compare(password, user.password)
-    if (!valid) {
+    const valid = await bcrypt.compare(password, user?.password ?? DUMMY_HASH)
+    if (!user?.password || !valid) {
       return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 })
     }
 

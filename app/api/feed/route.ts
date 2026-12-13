@@ -5,6 +5,8 @@ import { getFeedActivity } from '@/lib/feed-activity'
 import { prisma } from '@/lib/db'
 import { excludeTestChallengesWhere } from '@/lib/public-challenges'
 
+const CATEGORY_VALUES = new Set(['FITNESS', 'SKILL', 'CREATIVITY', 'ADVENTURE', 'FUNNY'])
+
 export async function GET(request: Request) {
   const user = await getApiUser(request)
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -13,7 +15,8 @@ export async function GET(request: Request) {
   const tabParam = searchParams.get('tab')
   const tab =
     tabParam === 'challenges' ? 'challenges' : tabParam === 'friends' ? 'friends' : 'activity'
-  const category = searchParams.get('category') ?? 'ALL'
+  const categoryParam = searchParams.get('category') ?? 'ALL'
+  const category = CATEGORY_VALUES.has(categoryParam) ? categoryParam : 'ALL'
 
   if (tab === 'activity') {
     const activity = await getFeedActivity(user.id)
