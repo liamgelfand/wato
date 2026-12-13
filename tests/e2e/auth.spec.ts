@@ -18,7 +18,7 @@ test.describe('Authentication', () => {
     await page.waitForURL('/', { timeout: 15000 })
     await expect(page.getByRole('heading', { name: /^wato$/i })).toBeVisible()
     await expect(
-      page.getByText(/completed challenges from friends and the community/i)
+      page.getByText(/completed challenges from your friends/i)
     ).toBeVisible()
     await expect(page.getByRole('link', { name: /explore recommendations/i })).toBeVisible()
   })

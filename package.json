@@ -2,6 +2,10 @@
   "name": "wato",
   "version": "0.1.0",
   "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "engines": {
     "node": ">=20.11.0",
     "npm": ">=10.0.0"
@@ -10,7 +14,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint --config config/eslint.config.mjs app components lib middleware.ts tests",
+    "lint": "eslint --config config/eslint.config.mjs app components lib middleware.ts tests apps packages",
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
@@ -28,7 +32,11 @@
     "docker:up": "docker compose up db -d --wait && npm run db:migrate:deploy && docker compose --profile prod up -d --build app",
     "docker:down": "docker compose --profile prod down",
     "docker:logs": "docker compose logs -f app",
-    "docker:build": "docker compose build app"
+    "docker:build": "docker compose build app",
+    "build:workspaces": "npm run build --workspaces --if-present",
+    "typecheck:workspaces": "npm run typecheck --workspaces --if-present",
+    "test:workspaces": "npm run test --workspaces --if-present",
+    "dev:api": "npm run dev -w @wato/api"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
