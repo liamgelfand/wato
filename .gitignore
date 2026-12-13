@@ -83,3 +83,9 @@ docker-compose.override.yml
 # Logs
 logs
 *.log
+
+# workspaces
+/apps/*/dist
+/packages/*/dist
+/apps/*/node_modules
+/packages/*/node_modules

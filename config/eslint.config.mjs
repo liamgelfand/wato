@@ -14,6 +14,7 @@ const eslintConfig = defineConfig([
     "config/jest.config.js",
     "config/jest.setup.js",
     "mobile/**",
+    "**/dist/**",
     "playwright-report/**",
     "test-results/**",
   ]),
