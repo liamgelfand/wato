@@ -1,5 +1,7 @@
 # Setup
 
+> **Legacy (v1).** The old web UI, NextAuth and `app/api` routes were removed in v2 step 9. See [SPEC-V2.md](SPEC-V2.md) and [WEB.md](WEB.md).
+
 ## Prerequisites
 
 - Node.js 20+

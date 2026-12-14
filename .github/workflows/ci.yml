@@ -63,22 +63,8 @@ jobs:
           TEST_DATABASE_URL: postgresql://postgres:${{ github.run_id }}-api@localhost:5434/wato_api_test
 
   test:
-    name: Unit & Integration Tests
+    name: Web Unit Tests
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:14
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: testpassword
-          POSTGRES_DB: wato_test
-        ports:
-          - 5433:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -87,60 +73,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx prisma generate
-      - run: npx prisma migrate deploy
-        env:
-          DATABASE_URL: postgresql://postgres:testpassword@localhost:5433/wato_test
       - run: npm run test:ci
-        env:
-          DATABASE_URL: postgresql://postgres:testpassword@localhost:5433/wato_test
-          NEXTAUTH_URL: http://localhost:3000
-          NEXTAUTH_SECRET: test-secret-32-characters-long!!!
-
-  e2e:
-    name: E2E Tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    services:
-      postgres:
-        image: postgres:14
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: testpassword
-          POSTGRES_DB: wato_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npx prisma generate
-      - run: npx prisma migrate deploy
-        env:
-          DATABASE_URL: postgresql://postgres:testpassword@localhost:5432/wato_test
-      - run: npm run db:seed
-        env:
-          DATABASE_URL: postgresql://postgres:testpassword@localhost:5432/wato_test
-      - run: npm run test:e2e
-        env:
-          DATABASE_URL: postgresql://postgres:testpassword@localhost:5432/wato_test
-          NEXTAUTH_URL: http://localhost:3000
-          NEXTAUTH_SECRET: test-secret-32-characters-long!!!
-          AUTH_TRUST_HOST: "true"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: playwright-report
-          path: playwright-report/
-          retention-days: 14
 
   build:
     name: Build
@@ -157,8 +90,6 @@ jobs:
       - run: npm run build
         env:
           DATABASE_URL: postgresql://build:build@localhost:5432/build
-          NEXTAUTH_URL: http://localhost:3000
-          NEXTAUTH_SECRET: build-time-placeholder-secret-32chars!!
 
   docker:
     name: Docker Image Build
@@ -174,8 +105,6 @@ jobs:
           tags: wato:test
           build-args: |
             DATABASE_URL=postgresql://build:build@localhost:5432/build
-            NEXTAUTH_SECRET=build-time-placeholder-secret-32chars!!
-            NEXTAUTH_URL=http://localhost:3000
 
   security:
     name: Security Audit

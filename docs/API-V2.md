@@ -1,7 +1,7 @@
 # Wato v2 API (`apps/api`)
 
 Step 3 of the Wato v2 plan: database layer, auth, users, friends, blocks and groups for the standalone
-Fastify API. The Next.js app, `mobile/` and the old backend are unchanged and share the same Postgres
+Fastify API. The mobile app is unchanged and share the same Postgres
 schema (`prisma/schema.prisma`, the single source of truth).
 
 ## Contents

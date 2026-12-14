@@ -60,28 +60,13 @@ services:
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password}@db:5432/${POSTGRES_DB:-wato}
-      NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3000}
-      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?Set NEXTAUTH_SECRET in .env}
-      AUTH_TRUST_HOST: "true"
-      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
-      AWS_S3_BUCKET: ${AWS_S3_BUCKET:-}
-      AWS_S3_REGION: ${AWS_S3_REGION:-}
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
-      S3_ENDPOINT: ${S3_ENDPOINT:-}
-      OLLAMA_URL: ${OLLAMA_URL:-}
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b}
-      OLLAMA_AUTO_APPROVE: ${OLLAMA_AUTO_APPROVE:-true}
-      OLLAMA_TIMEOUT_MS: ${OLLAMA_TIMEOUT_MS:-90000}
-      MOBILE_CORS_DEV: ${MOBILE_CORS_DEV:-false}
-      MOBILE_CORS_ORIGINS: ${MOBILE_CORS_ORIGINS:-}
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+      WATO_API_URL: ${WATO_API_URL:-}
+      IOS_APP_ID: ${IOS_APP_ID:-}
+      ANDROID_PACKAGE: ${ANDROID_PACKAGE:-}
+      ANDROID_SHA256_FINGERPRINT: ${ANDROID_SHA256_FINGERPRINT:-}
     ports:
       - "${APP_PORT:-3000}:3000"
-    volumes:
-      # Bind mount so the non-root nextjs user can write uploads (named volumes are root-owned)
-      - ./public/uploads:/app/public/uploads
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || exit 1"]
       interval: 30s
