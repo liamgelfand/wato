@@ -1,52 +1,69 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, type PressableProps, type ViewStyle } from 'react-native'
-import { useTheme } from '../../hooks/use-theme'
-import { radius, typography } from '../../constants/theme'
+import { ActivityIndicator, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
+import { useTheme } from '../../theme/use-theme'
+import { MIN_TOUCH, radii, spacing } from '../../theme/layout'
+import { Icon, type IconName } from './icon'
+import { Pressable, type AppPressableProps } from './pressable'
+import { Text } from './text'
 
-type ButtonProps = PressableProps & {
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'destructive'
+
+type ButtonProps = Omit<AppPressableProps, 'style' | 'children'> & {
   label: string
   loading?: boolean
-  variant?: 'primary' | 'secondary' | 'ghost'
-  style?: ViewStyle
+  variant?: ButtonVariant
+  size?: 'md' | 'lg'
+  icon?: IconName
+  fullWidth?: boolean
+  style?: StyleProp<ViewStyle>
 }
 
 export function Button({
   label,
   loading,
   variant = 'primary',
+  size = 'md',
+  icon,
+  fullWidth,
   disabled,
   style,
+  onPress,
   ...props
 }: ButtonProps) {
   const { colors } = useTheme()
   const isDisabled = disabled || loading
 
+  const palette = {
+    primary: { bg: colors.accent, fg: colors.onAccent, border: 'transparent' },
+    secondary: { bg: colors.surfaceRaised, fg: colors.text, border: colors.borderStrong },
+    ghost: { bg: 'transparent', fg: colors.accentText, border: 'transparent' },
+    destructive: { bg: colors.danger, fg: colors.onDanger, border: 'transparent' },
+  }[variant]
+
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!isDisabled, busy: !!loading }}
       disabled={isDisabled}
-      style={({ pressed }) => [
+      onPress={onPress}
+      style={[
         styles.base,
-        variant === 'primary' && { backgroundColor: colors.primary },
-        variant === 'secondary' && { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
-        pressed && !isDisabled && styles.pressed,
+        size === 'lg' && styles.lg,
+        fullWidth && styles.full,
+        { backgroundColor: palette.bg, borderColor: palette.border },
         isDisabled && styles.disabled,
         style,
       ]}
       {...props}
     >
       {loading ? (
-        <ActivityIndicator color={variant === 'primary' ? colors.primaryForeground : colors.primary} />
+        <ActivityIndicator color={palette.fg} />
       ) : (
-        <Text
-          style={[
-            styles.label,
-            variant === 'primary' && { color: colors.primaryForeground },
-            variant === 'secondary' && { color: colors.foreground },
-            variant === 'ghost' && { color: colors.primary },
-          ]}
-        >
-          {label}
-        </Text>
+        <View style={styles.row}>
+          {icon ? <Icon name={icon} size={size === 'lg' ? 22 : 20} color={palette.fg} /> : null}
+          <Text variant={size === 'lg' ? 'bodyStrong' : 'label'} style={{ color: palette.fg }} numberOfLines={1}>
+            {label}
+          </Text>
+        </View>
       )}
     </Pressable>
   )
@@ -54,13 +71,15 @@ export function Button({
 
 const styles = StyleSheet.create({
   base: {
-    minHeight: 48,
-    borderRadius: radius.md,
+    minHeight: MIN_TOUCH + 4,
+    borderRadius: radii.md,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: spacing.lg - 4,
   },
-  pressed: { opacity: 0.88 },
-  disabled: { opacity: 0.5 },
-  label: { ...typography.label },
+  lg: { minHeight: 56, borderRadius: radii.lg },
+  full: { alignSelf: 'stretch' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  disabled: { opacity: 0.45 },
 })

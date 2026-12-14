@@ -10,9 +10,16 @@ import {
   DMSans_700Bold,
   DMSans_800ExtraBold,
 } from '@expo-google-fonts/dm-sans'
+import {
+  useFonts as useDisplayFonts,
+  BricolageGrotesque_700Bold,
+  BricolageGrotesque_800ExtraBold,
+} from '@expo-google-fonts/bricolage-grotesque'
+import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { DeviceFrame } from '../components/device-frame'
-import { ThemeProvider, useTheme } from '../hooks/use-theme'
-import { colors as fallbackColors } from '../constants/theme'
+import { ToastProvider } from '../components/ui/toast'
+import { ThemeProvider, useTheme } from '../theme/use-theme'
+import { darkColors } from '../theme/colors'
 
 function AppShell() {
   const { colors, isDark } = useTheme()
@@ -31,6 +38,15 @@ function AppShell() {
         <Stack.Screen name="login" />
         <Stack.Screen name="onboarding" />
         <Stack.Screen name="create" options={{ presentation: 'modal' }} />
+        <Stack.Screen
+          name="capture"
+          options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom', gestureEnabled: false }}
+        />
+        <Stack.Screen
+          name="clip/[id]"
+          options={{ presentation: 'fullScreenModal', animation: 'fade_from_bottom' }}
+        />
+        <Stack.Screen name="gallery" options={{ animation: 'fade' }} />
         <Stack.Screen name="challenge/[id]" />
         <Stack.Screen name="attempt/[id]" />
         <Stack.Screen name="messages/[threadId]" />
@@ -46,29 +62,37 @@ function AppShell() {
 }
 
 export default function RootLayout() {
-  const [fontsLoaded] = useFonts({
+  const [textFontsLoaded] = useFonts({
     DMSans_400Regular,
     DMSans_500Medium,
     DMSans_600SemiBold,
     DMSans_700Bold,
     DMSans_800ExtraBold,
   })
+  const [displayFontsLoaded] = useDisplayFonts({
+    BricolageGrotesque_700Bold,
+    BricolageGrotesque_800ExtraBold,
+  })
 
-  if (!fontsLoaded) {
+  if (!textFontsLoaded || !displayFontsLoaded) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: fallbackColors.background }}>
-        <ActivityIndicator color={fallbackColors.primary} />
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: darkColors.surface }}>
+        <ActivityIndicator color={darkColors.accent} />
       </View>
     )
   }
 
   return (
-    <SafeAreaProvider>
-      <ThemeProvider>
-        <DeviceFrame>
-          <AppShell />
-        </DeviceFrame>
-      </ThemeProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <ThemeProvider>
+          <ToastProvider>
+            <DeviceFrame>
+              <AppShell />
+            </DeviceFrame>
+          </ToastProvider>
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   )
 }

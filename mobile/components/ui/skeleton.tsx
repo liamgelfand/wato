@@ -1,34 +1,41 @@
-import { useEffect, useRef } from 'react'
-import { Animated, StyleSheet, View } from 'react-native'
-import { useTheme } from '../../hooks/use-theme'
-import { radius, spacing } from '../../constants/theme'
+import { useEffect } from 'react'
+import { StyleSheet, View, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native'
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated'
+import { useTheme } from '../../theme/use-theme'
+import { radii, spacing } from '../../theme/layout'
 
-function Skeleton({ height = 16, width = '100%', style }: { height?: number; width?: number | string; style?: object }) {
+type SkeletonProps = {
+  height?: number
+  width?: DimensionValue
+  radius?: number
+  style?: StyleProp<ViewStyle>
+}
+
+// Opacity pulse on the UI thread: no per-frame color interpolation, no layout work.
+function Skeleton({ height = 16, width = '100%', radius = radii.xs, style }: SkeletonProps) {
   const { colors } = useTheme()
-  const anim = useRef(new Animated.Value(0)).current
+  const reduced = useReducedMotion()
+  const pulse = useSharedValue(1)
 
   useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(anim, { toValue: 1, duration: 900, useNativeDriver: false }),
-        Animated.timing(anim, { toValue: 0, duration: 900, useNativeDriver: false }),
-      ])
-    )
-    loop.start()
-    return () => loop.stop()
-  }, [anim])
+    if (reduced) return
+    pulse.value = withRepeat(withTiming(0.45, { duration: 800, easing: Easing.inOut(Easing.quad) }), -1, true)
+  }, [reduced, pulse])
 
-  const bgColor = anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [colors.shimmerBase, colors.shimmerHighlight],
-  })
+  const animated = useAnimatedStyle(() => ({ opacity: pulse.value }))
 
   return (
     <Animated.View
-      style={[
-        { height, width: width as never, borderRadius: radius.sm, backgroundColor: bgColor },
-        style,
-      ]}
+      accessible={false}
+      importantForAccessibility="no"
+      style={[{ height, width, borderRadius: radius, backgroundColor: colors.border }, style, animated]}
     />
   )
 }
@@ -36,9 +43,12 @@ function Skeleton({ height = 16, width = '100%', style }: { height?: number; wid
 function SkeletonCard() {
   const { colors } = useTheme()
   return (
-    <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+    <View
+      accessibilityLabel="Loading"
+      style={[styles.card, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}
+    >
       <View style={styles.row}>
-        <Skeleton height={44} width={44} style={styles.avatar} />
+        <Skeleton height={44} width={44} radius={22} />
         <View style={styles.lines}>
           <Skeleton height={14} width="55%" />
           <Skeleton height={12} width="80%" style={{ marginTop: 8 }} />
@@ -63,12 +73,11 @@ export { Skeleton, SkeletonCard, SkeletonList }
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: radius.xl,
+    borderRadius: radii.lg,
     borderWidth: StyleSheet.hairlineWidth,
     padding: spacing.md,
     marginBottom: spacing.md,
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  avatar: { borderRadius: 22 },
   lines: { flex: 1 },
 })

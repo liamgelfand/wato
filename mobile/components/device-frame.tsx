@@ -144,13 +144,11 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: '#3f3f46',
     backgroundColor: '#000',
-    // @ts-expect-error web shadow
     boxShadow: '0 32px 64px rgba(0,0,0,0.45)',
   },
   device: {
     overflow: 'hidden',
     backgroundColor: '#f7f5f2',
-    // @ts-expect-error web transform origin
     transformOrigin: 'top left',
   },
   frameFull: {

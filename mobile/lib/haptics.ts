@@ -1,37 +1,9 @@
-import * as Haptics from 'expo-haptics'
+import { haptic } from '../theme/haptics'
 
-export async function hapticLight() {
-  try {
-    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
-  } catch {}
-}
-
-export async function hapticMedium() {
-  try {
-    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
-  } catch {}
-}
-
-export async function hapticHeavy() {
-  try {
-    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy)
-  } catch {}
-}
-
-export async function hapticSuccess() {
-  try {
-    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-  } catch {}
-}
-
-export async function hapticError() {
-  try {
-    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error)
-  } catch {}
-}
-
-export async function hapticSelection() {
-  try {
-    await Haptics.selectionAsync()
-  } catch {}
-}
+// Legacy helpers; prefer `haptic` from theme/haptics in new code.
+export const hapticLight = async () => haptic.press()
+export const hapticMedium = async () => haptic.react()
+export const hapticHeavy = async () => haptic.record()
+export const hapticSuccess = async () => haptic.post()
+export const hapticError = async () => haptic.error()
+export const hapticSelection = async () => haptic.select()
