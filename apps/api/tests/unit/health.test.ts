@@ -98,8 +98,22 @@ describe('loadEnv', () => {
   })
 
   it('refuses placeholders and console email in production', () => {
-    const prod = { ...base, NODE_ENV: 'production', EMAIL_PROVIDER: 'resend', RESEND_API_KEY: 'k', EMAIL_FROM: 'Wato <no-reply@example.com>' }
+    const media = Object.fromEntries(
+      ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_STREAM_API_TOKEN', 'STREAM_CUSTOMER_CODE', 'STREAM_SIGNING_KEY_ID', 'STREAM_SIGNING_KEY_JWK', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET'].map((k) => [k, 'fake-value']),
+    )
+    const prod = {
+      ...base,
+      ...media,
+      NODE_ENV: 'production',
+      EMAIL_PROVIDER: 'resend',
+      RESEND_API_KEY: 'k',
+      EMAIL_FROM: 'Wato <no-reply@example.com>',
+      MEDIA_PROVIDER: 'cloudflare',
+      STREAM_WEBHOOK_SECRET: 'w'.repeat(24),
+    }
     expect(() => loadEnv(prod)).not.toThrow()
+    expect(() => loadEnv({ ...prod, MEDIA_PROVIDER: 'fake' })).toThrow(/fake media/)
+    expect(() => loadEnv({ ...prod, R2_BUCKET: undefined })).toThrow(/R2_BUCKET/)
     expect(() => loadEnv({ ...prod, JWT_ACCESS_SECRET: 'change-me-'.padEnd(40, 'x') })).toThrow(/placeholder/i)
     expect(() => loadEnv({ ...prod, EMAIL_PROVIDER: 'console' })).toThrow(/console email/)
   })

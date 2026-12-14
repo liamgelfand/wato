@@ -3,6 +3,7 @@ import { z, ZodError } from 'zod'
 import type { Env } from '../config/env.js'
 import type { AccessTokens } from '../services/access-token.js'
 import type { EmailSender } from '../services/email.js'
+import type { Media } from '../services/media/index.js'
 import type { Passwords } from '../services/passwords.js'
 import type { OidcVerifier } from '../services/oidc.js'
 import type { Db } from './db.js'
@@ -17,6 +18,7 @@ export interface AppContext {
   oidc: OidcVerifier
   tokens: AccessTokens
   passwords: Passwords
+  media: Media
   now: () => Date
 }
 
