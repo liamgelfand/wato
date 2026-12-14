@@ -1,100 +1,83 @@
-import { useCallback, useEffect, useState } from 'react'
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { router } from 'expo-router'
-import { PointsPill } from '../../components/ui/points-pill'
-import { Screen } from '../../components/ui/screen'
-import { TabHeader } from '../../components/ui/tab-header'
-import { AuthLoading, useAuthToken } from '../../hooks/use-auth-token'
-import { fetchFeed } from '../../lib/api'
-import { colors, radius, spacing, typography } from '../../constants/theme'
+import { ScreenShell } from '../../components/screen-shell'
+import { Tag } from '../../components/people/tag'
+import { ErrorState, RowSkeletons } from '../../components/state-views'
+import { Avatar } from '../../components/ui/avatar'
+import { Button } from '../../components/ui/button'
+import { EmptyState } from '../../components/ui/empty-state'
+import { IconButton } from '../../components/ui/icon-button'
+import { Pressable } from '../../components/ui/pressable'
+import { Text } from '../../components/ui/text'
+import { usePaged, useReloadOnFocus } from '../../hooks/use-resource'
+import { api } from '../../lib/auth/runtime'
+import { spacing, TAB_BAR_HEIGHT } from '../../theme/layout'
 
-type FriendActivity = {
-  id: string
-  user: { username: string; name: string | null }
-  challenge: { id: string; title: string; points: number }
-}
-
-export default function FriendsTab() {
-  const { token, loading: authLoading } = useAuthToken()
-  const [activity, setActivity] = useState<FriendActivity[]>([])
-  const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
-
-  const load = useCallback(async (accessToken: string) => {
-    const data = await fetchFeed(accessToken, 'friends')
-    setActivity(data.friendsActivity ?? [])
-  }, [])
-
-  useEffect(() => {
-    if (!token) return
-    load(token)
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [token, load])
-
-  const onRefresh = async () => {
-    if (!token) return
-    setRefreshing(true)
-    try {
-      await load(token)
-    } finally {
-      setRefreshing(false)
-    }
-  }
-
-  if (authLoading || loading) return <AuthLoading />
+/** The "Groups" tab: your groups, plus entry points to friends and invite codes. */
+export default function GroupsTab() {
+  const list = usePaged((cursor) => api.groups.list(cursor), [])
+  useReloadOnFocus(list.reload)
 
   return (
-    <Screen padded={false}>
-      <TabHeader title="Friends" subtitle="Recent completions" />
-      <FlatList
-        data={activity}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.list}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
-        }
-        ListEmptyComponent={
-          <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>No friend activity yet</Text>
-            <Text style={styles.emptyBody}>Add friends on the web app to see their completions here.</Text>
-          </View>
-        }
-        renderItem={({ item }) => (
-          <Pressable
-            onPress={() => router.push(`/challenge/${item.challenge.id}`)}
-            style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-          >
-            <Text style={styles.name}>{item.user.name ?? item.user.username}</Text>
-            <Text style={styles.action}>
-              completed <Text style={styles.challenge}>{item.challenge.title}</Text>
-            </Text>
-            <PointsPill points={item.challenge.points} style={styles.pointsPill} />
-          </Pressable>
-        )}
-      />
-    </Screen>
+    <ScreenShell
+      title="Groups"
+      refreshing={list.loading && list.items.length > 0}
+      onRefresh={list.reload}
+      right={
+        <View style={styles.actions}>
+          <IconButton icon="people-outline" label="Friends" onPress={() => router.push('/people')} />
+          <IconButton icon="add" label="Create a group" variant="filled" onPress={() => router.push('/groups/new')} />
+        </View>
+      }
+    >
+      {list.loading && list.items.length === 0 ? (
+        <RowSkeletons />
+      ) : list.error && list.items.length === 0 ? (
+        <ErrorState error={list.error} onRetry={list.reload} />
+      ) : list.items.length === 0 ? (
+        <EmptyState
+          icon="people-circle-outline"
+          title="No groups yet"
+          body="Start one for your crew, or join with an invite."
+          actionLabel="Create a group"
+          onAction={() => router.push('/groups/new')}
+          secondaryLabel="Join with an invite"
+          onSecondary={() => router.push('/groups/join')}
+        />
+      ) : (
+        <View style={styles.list}>
+          {list.items.map((g) => (
+            <Pressable
+              key={g.id}
+              accessibilityLabel={`${g.name}, ${g.memberCount} members`}
+              scaleTo={0.99}
+              onPress={() => router.push(`/groups/${g.id}` as never)}
+              style={styles.row}
+            >
+              <Avatar name={g.name} uri={g.avatarUrl} size={48} />
+              <View style={styles.text}>
+                <Text variant="bodyStrong" numberOfLines={1}>
+                  {g.name}
+                </Text>
+                <Text variant="caption" tone="textMuted">
+                  {g.memberCount} {g.memberCount === 1 ? 'member' : 'members'} · {g.campus.name}
+                </Text>
+              </View>
+              {g.privacy === 'PUBLIC' ? <Tag label="Public" /> : null}
+            </Pressable>
+          ))}
+          {list.hasMore ? <Button label="Load more" variant="ghost" loading={list.loadingMore} onPress={list.loadMore} /> : null}
+          <Button label="Join with an invite" variant="ghost" onPress={() => router.push('/groups/join')} />
+        </View>
+      )}
+      <View style={{ height: TAB_BAR_HEIGHT }} />
+    </ScreenShell>
   )
 }
 
 const styles = StyleSheet.create({
-  list: { padding: spacing.md, flexGrow: 1 },
-  empty: { alignItems: 'center', paddingTop: 48, paddingHorizontal: spacing.lg },
-  emptyTitle: { ...typography.heading, fontSize: 18, color: colors.foreground, marginBottom: 6 },
-  emptyBody: { ...typography.caption, color: colors.mutedForeground, textAlign: 'center' },
-  card: {
-    backgroundColor: colors.card,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
-  },
-  cardPressed: {
-    opacity: 0.92,
-  },
-  name: { ...typography.label, color: colors.foreground },
-  action: { ...typography.caption, color: colors.mutedForeground, marginTop: 4 },
-  challenge: { color: colors.foreground, fontWeight: '600' },
-  pointsPill: { marginTop: spacing.sm, alignSelf: 'flex-start' },
+  actions: { flexDirection: 'row', gap: spacing.sm },
+  list: { gap: spacing.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56 },
+  text: { flex: 1, gap: 2 },
 })

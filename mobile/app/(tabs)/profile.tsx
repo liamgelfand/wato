@@ -1,381 +1,101 @@
-import { useCallback, useEffect, useState } from 'react'
-import {
-  Image,
-  Platform,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native'
-import { router, useFocusEffect } from 'expo-router'
-import { Ionicons } from '@expo/vector-icons'
-import { BlurView } from 'expo-blur'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { AuthLoading, useAuthToken } from '../../hooks/use-auth-token'
-import { useTheme } from '../../hooks/use-theme'
-import { fetchMyProfile, fetchUnreadNotificationCount, resolveMediaUrl } from '../../lib/api'
-import { radius, spacing, typography, shadows } from '../../constants/theme'
+import { useState } from 'react'
+import { StyleSheet, View } from 'react-native'
+import { router } from 'expo-router'
+import { useCurrentUser } from '../../components/auth/auth-provider'
+import { Tag } from '../../components/people/tag'
+import { ScreenShell } from '../../components/screen-shell'
+import { Avatar } from '../../components/ui/avatar'
+import { Divider } from '../../components/ui/divider'
+import { Icon, type IconName } from '../../components/ui/icon'
+import { IconButton } from '../../components/ui/icon-button'
+import { Pressable } from '../../components/ui/pressable'
+import { Text } from '../../components/ui/text'
+import { useToast } from '../../components/ui/toast'
+import { describeError } from '../../lib/api-v2/errors'
+import { auth } from '../../lib/auth/runtime'
+import { confirm } from '../../lib/confirm'
+import { useTheme } from '../../theme/use-theme'
+import { haptic } from '../../theme/haptics'
+import { spacing, TAB_BAR_HEIGHT } from '../../theme/layout'
 
-type ProfileUser = {
-  username: string
-  name: string | null
-  bio?: string | null
-  avatarUrl?: string | null
-  completedCount: number
-  createdCount: number
-  pendingCreatedCount?: number
-  friendsCount?: number
-  followersCount?: number
-  followingCount?: number
-  canModerate?: boolean
-  currentStreak?: number
-}
-
-function StatCard({
-  value,
-  label,
-  hint,
-  onPress,
-  colors,
-}: {
-  value: string | number
-  label: string
-  hint?: string
-  onPress?: () => void
-  colors: ReturnType<typeof useTheme>['colors']
-}) {
-  const inner = (
-    <View style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-      <Text style={[styles.statValue, { color: colors.foreground }]}>{value}</Text>
-      <Text style={[styles.statLabel, { color: colors.foreground }]}>{label}</Text>
-      {hint ? <Text style={[styles.statHint, { color: colors.mutedForeground }]}>{hint}</Text> : null}
-    </View>
+function Row({ icon, label, detail, onPress }: { icon: IconName; label: string; detail?: string; onPress: () => void }) {
+  const { colors } = useTheme()
+  return (
+    <Pressable accessibilityLabel={label} scaleTo={0.99} onPress={onPress} style={styles.row}>
+      <Icon name={icon} size={22} color={colors.textMuted} />
+      <Text style={styles.rowLabel}>{label}</Text>
+      {detail ? (
+        <Text variant="caption" tone="textMuted">
+          {detail}
+        </Text>
+      ) : null}
+      <Icon name="chevron-forward" size={18} color={colors.textFaint} />
+    </Pressable>
   )
-  if (onPress) {
-    return (
-      <Pressable onPress={onPress} style={({ pressed }) => [pressed && styles.pressed]}>
-        {inner}
-      </Pressable>
-    )
-  }
-  return inner
 }
-
-const PROFILE_HEADER_HEIGHT = 52
 
 export default function ProfileTab() {
-  const { token, loading: authLoading } = useAuthToken()
-  const { colors, isDark } = useTheme()
-  const [user, setUser] = useState<ProfileUser | null>(null)
-  const [loading, setLoading] = useState(true)
+  const user = useCurrentUser()
+  const toast = useToast()
   const [refreshing, setRefreshing] = useState(false)
-  const [unreadCount, setUnreadCount] = useState(0)
-  const insets = useSafeAreaInsets()
+  const name = user.displayName || user.username
 
-  const load = useCallback(async (accessToken: string) => {
-    const [profileData, notifData] = await Promise.allSettled([
-      fetchMyProfile(accessToken),
-      fetchUnreadNotificationCount(accessToken),
-    ])
-    if (profileData.status === 'fulfilled') {
-      const { user: u, streak } = profileData.value
-      setUser({ ...u, currentStreak: streak?.currentStreak ?? 0 })
-    }
-    if (notifData.status === 'fulfilled') setUnreadCount(notifData.value.count)
-  }, [])
-
-  useEffect(() => {
-    if (!token) return
-    load(token).catch(() => {}).finally(() => setLoading(false))
-  }, [token, load])
-
-  useFocusEffect(
-    useCallback(() => {
-      if (!token) return
-      load(token).catch(() => {})
-    }, [token, load])
-  )
-
-  const onRefresh = async () => {
-    if (!token) return
+  async function refresh() {
     setRefreshing(true)
-    try { await load(token) } finally { setRefreshing(false) }
+    try {
+      await auth.refreshProfile()
+    } catch (e) {
+      toast.show({ message: describeError(e), tone: 'error' })
+    } finally {
+      setRefreshing(false)
+    }
   }
 
-  const signOut = async () => {
-    const { deleteItemAsync } = await import('../../lib/storage')
-    await deleteItemAsync('accessToken')
-    await deleteItemAsync('refreshToken')
-    router.replace('/login')
+  async function logOut() {
+    if (!(await confirm({ title: 'Log out of Wato?', confirmLabel: 'Log out', destructive: true }))) return
+    haptic.warn()
+    await auth.signOut()
   }
-
-  if (authLoading || loading) return <AuthLoading />
-
-  const avatarUri = user ? resolveMediaUrl(user.avatarUrl) : null
-  const streak = user?.currentStreak ?? 0
-  const headerHeight = insets.top + PROFILE_HEADER_HEIGHT
-  const tabBarBottom = insets.bottom + 56 + 8
-
-  const headerContent = (
-    <View style={[styles.headerRow, { paddingTop: insets.top + 8 }]}>
-      <Text style={[styles.headerTitle, { color: colors.foreground }]}>Profile</Text>
-      <View style={styles.headerActions}>
-        <Pressable onPress={() => router.push('/profile/notifications')} style={styles.iconBtn}>
-          <Ionicons name="notifications-outline" size={22} color={colors.foreground} />
-          {unreadCount > 0 && (
-            <View style={[styles.notifBadge, { backgroundColor: colors.primary }]}>
-              <Text style={styles.notifBadgeText}>{unreadCount > 9 ? '9+' : unreadCount}</Text>
-            </View>
-          )}
-        </Pressable>
-        <Pressable onPress={() => router.push('/profile/settings')} style={styles.iconBtn}>
-          <Ionicons name="settings-outline" size={22} color={colors.foreground} />
-        </Pressable>
-        <Pressable onPress={() => router.push('/profile/edit')} style={styles.iconBtn}>
-          <Ionicons name="create-outline" size={22} color={colors.foreground} />
-        </Pressable>
-      </View>
-    </View>
-  )
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.background }]}>
-      {/* Sticky blur header */}
-      {Platform.OS === 'ios' ? (
-        <BlurView intensity={75} tint={isDark ? 'dark' : 'light'} style={styles.header}>
-          {headerContent}
-        </BlurView>
-      ) : (
-        <View style={[styles.header, { backgroundColor: colors.headerBlur }]}>
-          {headerContent}
+    <ScreenShell
+      title="You"
+      refreshing={refreshing}
+      onRefresh={refresh}
+      right={<IconButton icon="create-outline" label="Edit profile" variant="filled" onPress={() => router.push('/profile/edit')} />}
+    >
+      <View style={styles.head}>
+        <Avatar name={name} uri={user.avatarUrl} size={88} />
+        <View style={styles.names}>
+          <Text variant="heading">{name}</Text>
+          <Text tone="textMuted">@{user.username}</Text>
         </View>
-      )}
+        <View style={styles.tags}>
+          {user.campus ? <Tag label={user.campus.name} accent /> : null}
+          {user.eduVerified ? <Tag label="Campus verified" /> : null}
+          {user.isPrivate ? <Tag label="Private" /> : null}
+        </View>
+        {user.bio ? <Text>{user.bio}</Text> : null}
+      </View>
 
-      <ScrollView
-        contentContainerStyle={[styles.content, { paddingTop: headerHeight, paddingBottom: tabBarBottom + 24 }]}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={colors.primary}
-            progressViewOffset={headerHeight}
-          />
-        }
-        showsVerticalScrollIndicator={false}
-      >
-        {user && (
-          <>
-            <View style={styles.hero}>
-              <View style={styles.avatarContainer}>
-                {avatarUri ? (
-                  <Image source={{ uri: avatarUri }} style={[styles.avatar, { borderColor: colors.border }]} />
-                ) : (
-                  <View style={[styles.avatar, styles.avatarPlaceholder, { backgroundColor: colors.primary }]}>
-                    <Text style={[styles.avatarText, { color: colors.primaryForeground }]}>
-                      {(user.name ?? user.username).slice(0, 2).toUpperCase()}
-                    </Text>
-                  </View>
-                )}
-              </View>
-              <View style={styles.heroMeta}>
-                <Text style={[styles.name, { color: colors.foreground }]}>{user.name ?? user.username}</Text>
-                <Text style={[styles.handle, { color: colors.mutedForeground }]}>@{user.username}</Text>
-                {streak > 0 && (
-                  <View style={[styles.streakBadge, { backgroundColor: colors.muted, borderColor: colors.border }]}>
-                    <Text style={[styles.streakText, { color: colors.mutedForeground }]}>{streak} day streak</Text>
-                  </View>
-                )}
-              </View>
-            </View>
-
-            {user.bio ? <Text style={[styles.bio, { color: colors.foreground }]}>{user.bio}</Text> : null}
-
-            <View style={styles.statsGrid}>
-              <StatCard value={user.completedCount} label="Completed" hint="Tap to see all" onPress={() => router.push('/profile/completed')} colors={colors} />
-              <StatCard value={user.createdCount} label="Created" hint={(user.pendingCreatedCount ?? 0) > 0 ? `${user.pendingCreatedCount} in review` : undefined} onPress={() => router.push('/profile/created')} colors={colors} />
-              <StatCard value={user.friendsCount ?? 0} label="Friends" onPress={() => router.push('/profile/friends')} colors={colors} />
-              <StatCard value={user.followersCount ?? 0} label="Followers" onPress={() => router.push('/profile/followers')} colors={colors} />
-              <StatCard value={user.followingCount ?? 0} label="Following" onPress={() => router.push('/profile/following')} colors={colors} />
-            </View>
-
-            <View style={styles.actions}>
-              <Pressable
-                onPress={() => router.push('/create')}
-                style={({ pressed }) => [styles.actionBtn, { backgroundColor: colors.primary }, pressed && styles.pressed]}
-              >
-                <Ionicons name="add-circle-outline" size={20} color={colors.primaryForeground} />
-                <Text style={[styles.actionBtnText, { color: colors.primaryForeground }]}>New challenge</Text>
-              </Pressable>
-              {user.canModerate && (
-                <Pressable
-                  onPress={() => router.push('/profile/review')}
-                  style={({ pressed }) => [
-                    styles.actionBtn,
-                    { backgroundColor: colors.primaryLight, borderWidth: 1, borderColor: `${colors.primary}40` },
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Ionicons name="shield-checkmark-outline" size={20} color={colors.primary} />
-                  <Text style={[styles.actionBtnText, { color: colors.primary }]}>Review queue</Text>
-                </Pressable>
-              )}
-            </View>
-
-            <Pressable
-              onPress={signOut}
-              style={({ pressed }) => [
-                styles.signOut,
-                { borderColor: colors.border, backgroundColor: colors.card },
-                pressed && styles.pressed,
-              ]}
-            >
-              <Ionicons name="log-out-outline" size={18} color={colors.mutedForeground} />
-              <Text style={[styles.signOutText, { color: colors.mutedForeground }]}>Sign out</Text>
-            </Pressable>
-          </>
-        )}
-      </ScrollView>
-    </View>
+      <Divider />
+      <Row icon="people-outline" label="Friends" onPress={() => router.push('/people')} />
+      <Row icon="ban-outline" label="Blocked users" onPress={() => router.push('/people/blocked')} />
+      {!user.eduVerified ? (
+        <Row icon="school-outline" label="Verify your campus" detail=".edu email" onPress={() => router.push('/edu-verify')} />
+      ) : null}
+      <Row icon="settings-outline" label="Settings" onPress={() => router.push('/profile/settings')} />
+      <Divider />
+      <Row icon="log-out-outline" label="Log out" onPress={logOut} />
+      <View style={{ height: TAB_BAR_HEIGHT }} />
+    </ScreenShell>
   )
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  header: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 100,
-    paddingHorizontal: spacing.md,
-    paddingBottom: 10,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  headerTitle: {
-    fontFamily: 'DMSans_800ExtraBold',
-    fontSize: 26,
-    letterSpacing: -0.5,
-  },
-  headerActions: { flexDirection: 'row', gap: spacing.xs },
-  iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  notifBadge: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  notifBadgeText: { color: '#fff', fontSize: 9, fontFamily: 'DMSans_700Bold' },
-  content: { paddingHorizontal: spacing.md },
-  pressed: { opacity: 0.8 },
-  hero: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    marginBottom: spacing.md,
-    marginTop: spacing.md,
-  },
-  avatarContainer: { position: 'relative' },
-  avatar: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    borderWidth: 2,
-  },
-  avatarPlaceholder: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: {
-    fontFamily: 'DMSans_700Bold',
-    fontSize: 24,
-  },
-  heroMeta: { flex: 1 },
-  name: {
-    fontFamily: 'DMSans_700Bold',
-    fontSize: 22,
-    letterSpacing: -0.3,
-  },
-  handle: { ...typography.caption, marginTop: 2 },
-  streakBadge: {
-    marginTop: 6,
-    alignSelf: 'flex-start',
-    borderRadius: radius.full,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  streakText: {
-    fontFamily: 'DMSans_500Medium',
-    fontSize: 12,
-  },
-  bio: {
-    ...typography.body,
-    fontSize: 15,
-    marginBottom: spacing.lg,
-    lineHeight: 22,
-  },
-  statsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-    marginBottom: spacing.md,
-  },
-  statCard: {
-    flex: 1,
-    minWidth: '30%',
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: spacing.md,
-    ...shadows.sm,
-  },
-  statValue: {
-    fontFamily: 'DMSans_700Bold',
-    fontSize: 22,
-    letterSpacing: -0.3,
-  },
-  statLabel: {
-    fontFamily: 'DMSans_600SemiBold',
-    fontSize: 13,
-    marginTop: 2,
-  },
-  statHint: { ...typography.caption, marginTop: 2, fontSize: 11 },
-  actions: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
-  actionBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 14,
-    borderRadius: radius.lg,
-  },
-  actionBtnText: { fontFamily: 'DMSans_600SemiBold', fontSize: 14 },
-  signOut: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 14,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    marginBottom: spacing.sm,
-  },
-  signOutText: { ...typography.label },
+  head: { gap: spacing.md, alignItems: 'flex-start' },
+  names: { gap: 2 },
+  tags: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52 },
+  rowLabel: { flex: 1 },
 })
