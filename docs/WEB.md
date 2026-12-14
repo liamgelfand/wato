@@ -27,4 +27,4 @@ or on any error, `/d/[id]` renders a generic invite. The response is validated w
 
 ## Kept for the API
 
-`prisma/`, `lib/db.ts`, `lib/logger.ts`, `lib/rate-limit.ts` (web waitlist) and `prisma/seed.ts` (v1 seed, to be rewritten in step 7).
+`prisma/`, `lib/db.ts`, `lib/logger.ts`, `lib/rate-limit.ts` (web waitlist); the v1 seed was replaced by `apps/api/src/scripts/demo-data.ts`.
