@@ -312,7 +312,7 @@ clip by sending a correctly signed webhook yourself (see `signWebhook` in `src/s
 
 Reports, moderation, takedown, mutes, appeals, a blind jury, voter reputation and pre-post screening. Schema in migration
 `prisma/migrations/20261215000000_v2_safety` (additive: new enums/tables `SafetyReport`, `Mute`, `Strike`, `Appeal`, `AuditLog`,
-`JuryCase`, `JuryAssignment`, `VoterReputation`; nullable `hiddenAt` on `Dare` and `DareAttempt`; nullable `bannedAt` and
+`JuryCase`, `JuryAssignment`, `VoterReputation`, and `ContentHold` from migration `20261216000000_v2_content_holds`; nullable `hiddenAt` on `Dare` and `DareAttempt`; nullable `bannedAt` and
 `suspendedUntil` on `User`). The legacy `Report` model is untouched.
 
 - **Reports** (`POST /reports`): target `USER`, `DARE` or `CLIP` (for `CLIP`, `targetId` is the **attempt id**). Reasons: `HARASSMENT`,
@@ -320,6 +320,9 @@ Reports, moderation, takedown, mutes, appeals, a blind jury, voter reputation an
   ALREADY_REPORTED`). Targets you cannot see are `404`; you cannot report yourself or your own content. Limits: 20/h and 60/day per user,
   100/h per IP. At `REPORT_HIDE_THRESHOLD` distinct open reporters a dare or clip is hidden automatically (audited as `AUTO_HIDE`) until a
   moderator decides; dismissing the reports restores it. Users are never auto-hidden.
+- **Holds**: content is hidden while any `ContentHold` is active (`AUTO_REPORTS`, `MODERATOR`, `STRIKE`, `SCREENING`). Dismissing reports
+  releases only automatic and screening holds; a moderator restoration releases all; overturning a strike releases only the hold that
+  strike created, so content hidden for any other reason stays hidden. Hiding a clip or dare voids its open jury cases (`NO_QUORUM`).
 - **Moderation queue** (`moderator`): `GET /moderation/reports` is newest first with `priority` (`HIGH` for `NON_CONSENT` and `SEXUAL`; filter
   `?priority=HIGH` to work consent takedowns first; target is under an hour), `targetReportCount` and `targetHidden`. Resolving a report
   (`DISMISS`, `HIDE`, `REMOVE_AND_STRIKE`, `STRIKE_USER`) resolves every open report on the same target. `POST /moderation/takedowns` and
@@ -336,7 +339,7 @@ Reports, moderation, takedown, mutes, appeals, a blind jury, voter reputation an
   profiles. Hidden dares and clips are excluded from feed, dare lists, dare/attempt lookups. Mutes are one way and soft: the muted user's
   clips and dares leave your feed and dare inbox, but their profile and direct links still load, and they are never told. The matrix is
   covered by `tests/integration/safety.test.ts`.
-- **Blind jury** (`/jury/*`, opened by a moderator with `POST /moderation/jury-cases`): 5 jurors are drawn at random from campus-verified
+- **Blind jury** (`/jury/*`, jurors get a minimal view: dare text, duration and signed playback only; no ids, author or giver; hidden or taken-down clips are a uniform `404`; opened by a moderator with `POST /moderation/jury-cases`): 5 jurors are drawn at random from campus-verified
   adults on the author's campus, excluding the author, the dare-giver, the dare's group members, friends of either, anyone blocked with
   either, banned/suspended users and anyone whose voting rights were revoked. Quorum is 3 votes within 48 hours. Votes are blind (a
   juror sees the clip and their own vote only; no tallies, no public votes or downvotes anywhere). Rejections need a reason code. The

@@ -1,7 +1,6 @@
 import { idParamSchema, juryAssignmentListSchema, juryCaseSchema, juryVoteRequestSchema } from '@wato/contracts'
 import type { Router } from '../lib/router.js'
-import { attemptSelect, toAttempt } from '../services/dares.js'
-import { castVote, loadAssignment } from '../services/jury.js'
+import { castVote, JUROR_VISIBLE, juryCaseSelect, loadAssignment, toJuryCase } from '../services/jury.js'
 
 /**
  * Jury duty is blind: a juror sees the clip and their own vote only. Tallies, other jurors and
@@ -17,20 +16,12 @@ export function juryRoutes(r: Router) {
     response: juryAssignmentListSchema,
     async handler({ ctx, user }) {
       const rows = await ctx.db.juryAssignment.findMany({
-        where: { jurorId: user.id, vote: null, case: { status: 'OPEN', expiresAt: { gt: ctx.now() } } },
+        where: { jurorId: user.id, vote: null, case: { status: 'OPEN', expiresAt: { gt: ctx.now() }, attempt: JUROR_VISIBLE } },
         orderBy: { createdAt: 'desc' },
         take: 20,
-        select: { case: { select: { id: true, expiresAt: true, attempt: { select: attemptSelect } } } },
+        select: { case: { select: juryCaseSelect } },
       })
-      const items = await Promise.all(
-        rows.map(async ({ case: c }) => ({
-          id: c.id,
-          attempt: await toAttempt(ctx, c.attempt),
-          expiresAt: c.expiresAt.toISOString(),
-          myVote: null,
-        })),
-      )
-      return { items }
+      return { items: await Promise.all(rows.map((r) => toJuryCase(ctx, r.case, null))) }
     },
   })
 
@@ -44,8 +35,8 @@ export function juryRoutes(r: Router) {
     response: juryCaseSchema,
     async handler({ ctx, user, params }) {
       const a = await loadAssignment(ctx, user, params.id)
-      const attempt = await ctx.db.dareAttempt.findUniqueOrThrow({ where: { id: a.case.attemptId }, select: attemptSelect })
-      return { id: a.case.id, attempt: await toAttempt(ctx, attempt), expiresAt: a.case.expiresAt.toISOString(), myVote: a.vote }
+      const row = await ctx.db.juryCase.findUniqueOrThrow({ where: { id: a.case.id }, select: juryCaseSelect })
+      return toJuryCase(ctx, row, a.vote)
     },
   })
 

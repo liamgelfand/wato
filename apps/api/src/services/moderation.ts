@@ -53,11 +53,66 @@ export async function resolveTarget(db: Tx, type: SafetyTargetType, id: string):
   return { type, id, ownerId: a.userId, hidden: a.hiddenAt !== null }
 }
 
-/** Hides or restores a dare or clip. Returns false when the state already matched. */
-export async function setHidden(db: Tx, type: 'DARE' | 'CLIP', id: string, hidden: boolean, now: Date): Promise<boolean> {
-  const where = hidden ? { id, hiddenAt: null } : { id, hiddenAt: { not: null } }
-  const data = { hiddenAt: hidden ? now : null }
+type HideType = 'DARE' | 'CLIP'
+type HoldSource = 'AUTO_REPORTS' | 'MODERATOR' | 'STRIKE' | 'SCREENING'
+
+/** Attempt ids a hide of this target affects (a hidden dare hides all of its clips). */
+async function affectedAttemptIds(db: Tx, type: HideType, id: string): Promise<string[]> {
+  if (type === 'CLIP') return [id]
+  return (await db.dareAttempt.findMany({ where: { dareId: id }, select: { id: true } })).map((a) => a.id)
+}
+
+/**
+ * Hides a dare or clip for one reason. Content stays hidden while any hold is active. Any jury case on
+ * the content is voided (NO_QUORUM: no outcome, no reputation effect) so it resolves cleanly.
+ * Returns false when the content was already hidden (the new hold is still recorded).
+ */
+export async function placeHold(
+  db: Tx,
+  type: HideType,
+  id: string,
+  source: HoldSource,
+  now: Date,
+  strikeId?: string,
+): Promise<boolean> {
+  await db.contentHold.create({ data: { targetType: type, targetId: id, source, strikeId } })
+  const where = { id, hiddenAt: null }
+  const data = { hiddenAt: now }
   const res = type === 'DARE' ? await db.dare.updateMany({ where, data }) : await db.dareAttempt.updateMany({ where, data })
+  const voided = await db.juryCase.updateMany({
+    where: { status: 'OPEN', attemptId: { in: await affectedAttemptIds(db, type, id) } },
+    data: { status: 'NO_QUORUM', closedAt: now },
+  })
+  if (voided.count > 0) {
+    await audit(db, { actorId: null, action: 'JURY_VOID', targetType: type, targetId: id, meta: { cases: voided.count } })
+  }
+  return res.count === 1
+}
+
+/**
+ * Releases holds (all of them, or only those matching `only`) and clears `hiddenAt` once none are active.
+ * Returns true when the content is visible again.
+ */
+export async function releaseHolds(
+  db: Tx,
+  type: HideType,
+  id: string,
+  now: Date,
+  only?: { sources?: HoldSource[]; strikeId?: string },
+): Promise<boolean> {
+  await db.contentHold.updateMany({
+    where: {
+      targetType: type,
+      targetId: id,
+      releasedAt: null,
+      ...(only?.sources && { source: { in: only.sources } }),
+      ...(only?.strikeId && { strikeId: only.strikeId }),
+    },
+    data: { releasedAt: now },
+  })
+  if ((await db.contentHold.count({ where: { targetType: type, targetId: id, releasedAt: null } })) > 0) return false
+  const where = { id, hiddenAt: { not: null } }
+  const res = type === 'DARE' ? await db.dare.updateMany({ where, data: { hiddenAt: null } }) : await db.dareAttempt.updateMany({ where, data: { hiddenAt: null } })
   return res.count === 1
 }
 
@@ -78,7 +133,7 @@ export async function banUser(ctx: AppContext, db: Tx, userId: string, actorId: 
 /** Records a strike and applies the escalation ladder to the user's active strike count. */
 export async function issueStrike(
   ctx: AppContext,
-  input: { userId: string; reason: SafetyReason; targetType?: SafetyTargetType; targetId?: string; issuedById: string | null; note?: string },
+  input: { userId: string; reason: SafetyReason; targetType?: SafetyTargetType; targetId?: string; issuedById: string | null; note?: string; /** Also hide the target, with the hold tied to this strike. */ hideTarget?: boolean },
 ): Promise<StrikeOutcome> {
   const now = ctx.now()
   return ctx.db.$transaction(async (tx) => {
@@ -94,6 +149,9 @@ export async function issueStrike(
       },
       select: { id: true },
     })
+    if (input.hideTarget && (input.targetType === 'DARE' || input.targetType === 'CLIP') && input.targetId) {
+      await placeHold(tx, input.targetType, input.targetId, 'STRIKE', now, strike.id)
+    }
     const active = await tx.strike.count({ where: { userId: input.userId, revokedAt: null, expiresAt: { gt: now } } })
     const escalation = escalationFor(active)
     let suspendedUntil: Date | null = null

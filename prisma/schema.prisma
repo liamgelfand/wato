@@ -1037,3 +1037,25 @@ model VoterReputation {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
+
+enum HoldSource {
+  AUTO_REPORTS
+  MODERATOR
+  STRIKE
+  SCREENING
+}
+
+/// One reason a dare or clip is hidden. `hiddenAt` on the content is set while any hold is active, so
+/// releasing one reason (e.g. an overturned strike) never restores content hidden for another.
+model ContentHold {
+  id           String           @id @default(cuid())
+  targetType   SafetyTargetType
+  targetId     String
+  source       HoldSource
+  strikeId     String?
+  createdAt    DateTime         @default(now())
+  releasedAt   DateTime?
+
+  @@index([targetType, targetId, releasedAt])
+  @@index([strikeId])
+}

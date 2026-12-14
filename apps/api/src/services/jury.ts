@@ -1,6 +1,8 @@
 import { randomInt } from 'node:crypto'
+import type { Prisma } from '@prisma/client'
 import { conflict, notFound } from '../lib/errors.js'
 import type { AppContext, AuthUser } from '../lib/router.js'
+import { PLAYBACK_TTL_MS } from './dares.js'
 import { audit } from './moderation.js'
 import { jurorWeight, shouldRevoke, tally } from './reputation.js'
 
@@ -74,9 +76,10 @@ export async function eligibleJurorIds(ctx: AppContext, attemptId: string): Prom
 export async function openJuryCase(ctx: AppContext, attemptId: string, openedById: string | null) {
   const attempt = await ctx.db.dareAttempt.findUnique({
     where: { id: attemptId },
-    select: { status: true, hiddenAt: true, clip: { select: { status: true } } },
+    select: { status: true, hiddenAt: true, dare: { select: { hiddenAt: true } }, clip: { select: { status: true } } },
   })
   if (!attempt) throw notFound()
+  if (attempt.hiddenAt || attempt.dare.hiddenAt) throw conflict('INVALID_STATE', 'Hidden content cannot go to a jury')
   if (attempt.clip?.status !== 'READY' || !['PENDING_CONFIRMATION', 'CONFIRMED', 'DISPUTED'].includes(attempt.status)) {
     throw conflict('INVALID_STATE', 'Only posted clips can go to a jury')
   }
@@ -110,11 +113,51 @@ export async function openJuryCase(ctx: AppContext, attemptId: string, openedByI
 /** A juror's own open assignment. Anything else (not assigned, closed, expired) is a 404. */
 export async function loadAssignment(ctx: AppContext, user: AuthUser, caseId: string) {
   const row = await ctx.db.juryAssignment.findFirst({
-    where: { caseId, jurorId: user.id, case: { status: 'OPEN', expiresAt: { gt: ctx.now() } } },
+    where: { caseId, jurorId: user.id, case: { status: 'OPEN', expiresAt: { gt: ctx.now() }, attempt: JUROR_VISIBLE } },
     select: { id: true, vote: true, case: { select: { id: true, expiresAt: true, attemptId: true } } },
   })
+  // Not assigned, closed, expired, or the clip was hidden/taken down: all the same 404.
   if (!row) throw notFound()
   return row
+}
+
+/** An attempt a juror may be shown: posted, ready, and neither it nor its dare is hidden. */
+export const JUROR_VISIBLE = {
+  hiddenAt: null,
+  dare: { hiddenAt: null },
+  postedAt: { not: null },
+  clip: { is: { status: 'READY' as const } },
+} satisfies Prisma.DareAttemptWhereInput
+
+export const juryCaseSelect = {
+  id: true,
+  expiresAt: true,
+  attempt: {
+    select: {
+      dare: { select: { title: true, description: true, category: true } },
+      clip: { select: { streamUid: true, durationSec: true, posterKey: true } },
+    },
+  },
+} satisfies Prisma.JuryCaseSelect
+
+type JuryCaseRow = Prisma.JuryCaseGetPayload<{ select: typeof juryCaseSelect }>
+
+/** The blind, minimal juror view of a case. Throws 404 if there is no clip to show. */
+export async function toJuryCase(ctx: AppContext, row: JuryCaseRow, myVote: 'VERIFY' | 'REJECT' | null) {
+  const clip = row.attempt.clip
+  if (!clip) throw notFound()
+  const expires = new Date(ctx.now().getTime() + PLAYBACK_TTL_MS)
+  const [video, posterUrl] = await Promise.all([
+    ctx.media.video.playback(clip.streamUid, expires),
+    clip.posterKey ? ctx.media.storage.presignGet(clip.posterKey, PLAYBACK_TTL_MS / 1000) : Promise.resolve(null),
+  ])
+  return {
+    id: row.id,
+    dare: row.attempt.dare,
+    clip: { durationSec: clip.durationSec, playback: { ...video, posterUrl, expiresAt: expires.toISOString() } },
+    expiresAt: row.expiresAt.toISOString(),
+    myVote,
+  }
 }
 
 export async function castVote(
@@ -146,12 +189,14 @@ export async function closeJuryCase(ctx: AppContext, caseId: string): Promise<'V
   return ctx.db.$transaction(async (tx) => {
     const c = await tx.juryCase.findUnique({
       where: { id: caseId },
-      select: { id: true, status: true, quorum: true, attemptId: true, assignments: { select: { jurorId: true, vote: true, weight: true } } },
+      select: { id: true, status: true, quorum: true, attemptId: true, attempt: { select: { hiddenAt: true, dare: { select: { hiddenAt: true } } } }, assignments: { select: { jurorId: true, vote: true, weight: true } } },
     })
     if (!c || c.status !== 'OPEN') return null
     const votes = c.assignments.flatMap((a) => (a.vote ? [{ jurorId: a.jurorId, vote: a.vote, weight: a.weight ?? 1 }] : []))
 
-    if (votes.length < c.quorum) {
+    // Taken down while open: end the case with no outcome and no effect on the clip or on reputation.
+    const takenDown = c.attempt.hiddenAt !== null || c.attempt.dare.hiddenAt !== null
+    if (takenDown || votes.length < c.quorum) {
       const moved = await tx.juryCase.updateMany({ where: { id: c.id, status: 'OPEN' }, data: { status: 'NO_QUORUM', closedAt: now } })
       if (moved.count === 0) return null
       await audit(tx, { actorId: null, action: 'JURY_NO_QUORUM', targetType: 'CLIP', targetId: c.attemptId, meta: { caseId: c.id, votes: votes.length } })

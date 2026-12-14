@@ -2,7 +2,7 @@ import { Prisma, type SafetyReason, type SafetyTargetType } from '@prisma/client
 import { badRequest, conflict, notFound } from '../lib/errors.js'
 import type { AppContext, AuthUser } from '../lib/router.js'
 import { loadVisibleDare, postedAttemptsWhere } from './dares.js'
-import { audit, resolveTarget, setHidden, type TargetInfo } from './moderation.js'
+import { audit, placeHold, resolveTarget, type TargetInfo } from './moderation.js'
 
 /** Reasons that go to the front of the moderation queue (consent takedowns target under an hour). */
 export const HIGH_PRIORITY_REASONS: SafetyReason[] = ['NON_CONSENT', 'SEXUAL']
@@ -34,8 +34,10 @@ async function maybeAutoHide(ctx: AppContext, type: SafetyTargetType, id: string
   if (type === 'USER') return false
   const open = await ctx.db.safetyReport.count({ where: { targetType: type, targetId: id, status: 'OPEN', reporterId: { not: null } } })
   if (open < ctx.env.REPORT_HIDE_THRESHOLD) return false
+  // One automatic hold per target, however many further reports arrive.
+  if ((await ctx.db.contentHold.count({ where: { targetType: type, targetId: id, source: 'AUTO_REPORTS', releasedAt: null } })) > 0) return false
   const hidden = await ctx.db.$transaction(async (tx) => {
-    const changed = await setHidden(tx, type, id, true, ctx.now())
+    const changed = await placeHold(tx, type, id, 'AUTO_REPORTS', ctx.now())
     if (changed) await audit(tx, { actorId: null, action: 'AUTO_HIDE', targetType: type, targetId: id, meta: { reports: open } })
     return changed
   })

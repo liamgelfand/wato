@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import type { streamWebhookSchema } from '@wato/contracts'
 import type { AppContext } from '../lib/router.js'
+import { placeHold } from './moderation.js'
 import { raiseSystemReport } from './reports.js'
 import type { ScreenResult } from './screening/index.js'
 
@@ -62,8 +63,9 @@ export async function applyVideoEvent(ctx: AppContext, event: VideoEvent): Promi
     const direct = dare.groupId === null
     await tx.dareAttempt.update({
       where: { id: clip.attemptId },
-      data: { status: direct ? 'CONFIRMED' : 'PENDING_CONFIRMATION', postedAt: now, ...(held && { hiddenAt: now }) },
+      data: { status: direct ? 'CONFIRMED' : 'PENDING_CONFIRMATION', postedAt: now },
     })
+    if (held) await placeHold(tx, 'CLIP', clip.attemptId, 'SCREENING', now)
     if (direct) await tx.dare.updateMany({ where: { id: dare.id, status: 'OPEN' }, data: { status: 'COMPLETED' } })
   })
   if (held) {

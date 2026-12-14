@@ -21,7 +21,7 @@ import {
 import { badRequest, conflict, notFound } from '../lib/errors.js'
 import { keysetAfter, toKeysetPage } from '../lib/pagination.js'
 import type { AppContext, AuthUser, Router } from '../lib/router.js'
-import { assertCanActOn, audit, banUser, issueStrike, resolveTarget, setHidden } from '../services/moderation.js'
+import { assertCanActOn, audit, banUser, issueStrike, placeHold, releaseHolds, resolveTarget } from '../services/moderation.js'
 import { closeDueJuryCases, openJuryCase } from '../services/jury.js'
 import { publicUserSelect, toPublicUser } from '../services/profile.js'
 import { HIGH_PRIORITY_REASONS } from '../services/reports.js'
@@ -45,12 +45,16 @@ async function takeAction(
   const target = await resolveTarget(ctx.db, input.targetType, input.targetId)
   await assertCanActOn(ctx.db, actor, target.ownerId)
   let hidden = target.hidden
+  // A takedown with a strike ties its hold to that strike (so an overturned appeal releases exactly it);
+  // a plain takedown is a moderator hold that only a moderator restoration releases.
+  const tied = input.hide && input.strike && input.targetType !== 'USER'
   if (input.hide && input.targetType !== 'USER') {
-    await ctx.db.$transaction(async (tx) => {
-      if (await setHidden(tx, input.targetType as 'DARE' | 'CLIP', input.targetId, true, ctx.now())) {
+    if (!tied) {
+      await ctx.db.$transaction(async (tx) => {
+        await placeHold(tx, input.targetType as 'DARE' | 'CLIP', input.targetId, 'MODERATOR', ctx.now())
         await audit(tx, { actorId: actor.id, action: 'TAKEDOWN', targetType: input.targetType, targetId: input.targetId, meta: { reason: input.reason, note: input.note ?? null } })
-      }
-    })
+      })
+    }
     hidden = true
   }
   const result: ActionResult = { hidden, strikeIssued: false, userSuspendedUntil: null, userBanned: false }
@@ -62,7 +66,9 @@ async function takeAction(
       targetId: input.targetId,
       issuedById: actor.id,
       note: input.note,
+      hideTarget: tied,
     })
+    if (tied) await audit(ctx.db, { actorId: actor.id, action: 'TAKEDOWN', targetType: input.targetType, targetId: input.targetId, meta: { reason: input.reason, note: input.note ?? null, strikeId: s.strikeId } })
     result.strikeIssued = true
     result.userSuspendedUntil = s.suspendedUntil?.toISOString() ?? null
     result.userBanned = s.banned
@@ -140,14 +146,15 @@ export function moderationRoutes(r: Router) {
       if (body.action === 'DISMISS') {
         const target = await resolveTarget(ctx.db, type, report.targetId).catch(() => null)
         // A dismissed report lifts an automatic hide: a moderator looked and found nothing wrong.
+        // Only the automatic and screening holds lift: a moderator takedown or a strike's hold stays.
         let hidden = target?.hidden ?? false
         if (target && type !== 'USER' && hidden) {
           await ctx.db.$transaction(async (tx) => {
-            if (await setHidden(tx, type, report.targetId, false, now)) {
+            if (await releaseHolds(tx, type, report.targetId, now, { sources: ['AUTO_REPORTS', 'SCREENING'] })) {
               await audit(tx, { actorId: user.id, action: 'RESTORE', targetType: type, targetId: report.targetId, meta: { via: 'dismiss' } })
             }
           })
-          hidden = false
+          hidden = (await resolveTarget(ctx.db, type, report.targetId)).hidden
         }
         result = { hidden, strikeIssued: false, userSuspendedUntil: null, userBanned: false }
       } else {
@@ -203,7 +210,8 @@ export function moderationRoutes(r: Router) {
       const target = await resolveTarget(ctx.db, body.targetType, body.targetId)
       await assertCanActOn(ctx.db, user, target.ownerId)
       await ctx.db.$transaction(async (tx) => {
-        if (!(await setHidden(tx, body.targetType, body.targetId, false, ctx.now()))) throw conflict('INVALID_STATE', 'This content is not hidden')
+        if (!target.hidden) throw conflict('INVALID_STATE', 'This content is not hidden')
+        await releaseHolds(tx, body.targetType, body.targetId, ctx.now())
         await audit(tx, { actorId: user.id, action: 'RESTORE', targetType: body.targetType, targetId: body.targetId, meta: { note: body.note ?? null } })
       })
     },
@@ -258,7 +266,13 @@ export function moderationRoutes(r: Router) {
           if (appeal.kind === 'MODERATION' && appeal.strike) {
             await tx.strike.update({ where: { id: appeal.strike.id }, data: { revokedAt: now } })
             const { targetType, targetId } = appeal.strike
-            if ((targetType === 'DARE' || targetType === 'CLIP') && targetId) await setHidden(tx, targetType, targetId, false, now)
+            // Release only the hold this strike created. Other strikes, moderator takedowns, report
+            // thresholds and screening holds on the same content keep it hidden.
+            if ((targetType === 'DARE' || targetType === 'CLIP') && targetId) {
+              if (await releaseHolds(tx, targetType, targetId, now, { strikeId: appeal.strike.id })) {
+                await audit(tx, { actorId: user.id, action: 'RESTORE', targetType, targetId, meta: { via: 'appeal', strikeId: appeal.strike.id } })
+              }
+            }
             // Lift a suspension that the revoked strike was the reason for.
             const active = await tx.strike.count({ where: { userId: appeal.userId, revokedAt: null, expiresAt: { gt: now } } })
             if (active < 2) await tx.user.updateMany({ where: { id: appeal.userId, suspendedUntil: { not: null } }, data: { suspendedUntil: null } })

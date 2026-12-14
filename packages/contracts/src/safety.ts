@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { pageSchema, paginationQuerySchema } from './common.js'
-import { attemptSchema } from './dare.js'
+import { dareCategorySchema } from './dare.js'
 import { publicUserSchema } from './user.js'
 
 export const safetyTargetTypeSchema = z.enum(['USER', 'DARE', 'CLIP'])
@@ -81,9 +81,14 @@ export const juryVoteRequestSchema = z
     path: ['reasonCode'],
     message: 'Only rejections take a reason code',
   })
+/** Everything a juror may see: the clip and the dare text. No attempt/dare ids, no author or giver. */
 export const juryCaseSchema = z.object({
   id: z.string(),
-  attempt: attemptSchema,
+  dare: z.object({ title: z.string(), description: z.string(), category: dareCategorySchema }),
+  clip: z.object({
+    durationSec: z.number().nullable(),
+    playback: z.object({ hlsUrl: z.url(), thumbnailUrl: z.url(), posterUrl: z.url().nullable(), expiresAt: z.iso.datetime() }),
+  }),
   expiresAt: z.iso.datetime(),
   myVote: z.enum(['VERIFY', 'REJECT']).nullable(),
 })
