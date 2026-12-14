@@ -18,7 +18,7 @@
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
-    "db:seed": "tsx prisma/seed.ts",
+    "db:seed": "npm run seed:demo -w @wato/api",
     "db:studio": "prisma studio",
     "test": "jest --config config/jest.config.js --watch",
     "test:ci": "jest --config config/jest.config.js --ci --coverage",
@@ -34,9 +34,6 @@
     "test:workspaces": "npm run test --workspaces --if-present",
     "dev:api": "npm run dev -w @wato/api",
     "docker:logs": "docker compose logs -f app"
-  },
-  "prisma": {
-    "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.4.0",

@@ -15,7 +15,7 @@ cp .env.example .env
 npm install
 npm run docker:db
 npm run db:migrate
-npm run db:seed
+npm run db:seed        # demo data (dev only; refuses NODE_ENV=production). Prints a generated password, or set DEMO_PASSWORD
 npm run dev
 ```
 
