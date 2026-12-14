@@ -80,6 +80,9 @@ export async function openJuryCase(ctx: AppContext, attemptId: string, openedByI
   if (attempt.clip?.status !== 'READY' || !['PENDING_CONFIRMATION', 'CONFIRMED', 'DISPUTED'].includes(attempt.status)) {
     throw conflict('INVALID_STATE', 'Only posted clips can go to a jury')
   }
+  // An expired case that never got all its votes must not block a new one: settle it first.
+  const stale = await ctx.db.juryCase.findMany({ where: { attemptId, status: 'OPEN', expiresAt: { lte: ctx.now() } }, select: { id: true } })
+  for (const { id } of stale) await closeJuryCase(ctx, id)
   if ((await ctx.db.juryCase.count({ where: { attemptId, status: 'OPEN' } })) > 0) {
     throw conflict('JURY_CASE_OPEN', 'This clip already has an open jury case')
   }

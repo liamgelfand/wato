@@ -582,7 +582,12 @@ describe('blind jury', () => {
     expect((await t.db.dareAttempt.findUniqueOrThrow({ where: { id: w.attemptId } })).status).toBe('CONFIRMED')
     expect(await t.db.voterReputation.count({ where: { userId: jurors[0]?.id } })).toBe(0)
 
+    // An expired, unsettled case no longer blocks a new one.
+    const stale = await openCase(mod, w.attemptId)
+    await t.db.juryCase.update({ where: { id: stale.caseId }, data: { expiresAt: new Date(Date.now() - 1000) } })
     const second = await openCase(mod, w.attemptId)
+    expect((await t.db.juryCase.findUniqueOrThrow({ where: { id: stale.caseId } })).status).toBe('NO_QUORUM')
+    expect((await call(mod, 'POST', '/moderation/jury-cases/close-due')).json()).toHaveProperty('closed')
     for (const j of second.jurors.slice(0, 3)) await call(j, 'POST', `/jury/cases/${second.caseId}/vote`, { vote: 'REJECT', reasonCode: 'NOT_THE_DARE' })
     await t.db.juryCase.update({ where: { id: second.caseId }, data: { expiresAt: new Date(Date.now() - 1000) } })
     await closeDueJuryCases({ db: t.db, now: () => new Date() } as never)

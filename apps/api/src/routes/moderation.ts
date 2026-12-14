@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client'
+import { z } from 'zod'
 import {
   auditLogQuerySchema,
   auditPageSchema,
@@ -21,7 +22,7 @@ import { badRequest, conflict, notFound } from '../lib/errors.js'
 import { keysetAfter, toKeysetPage } from '../lib/pagination.js'
 import type { AppContext, AuthUser, Router } from '../lib/router.js'
 import { assertCanActOn, audit, banUser, issueStrike, resolveTarget, setHidden } from '../services/moderation.js'
-import { openJuryCase } from '../services/jury.js'
+import { closeDueJuryCases, openJuryCase } from '../services/jury.js'
 import { publicUserSelect, toPublicUser } from '../services/profile.js'
 import { HIGH_PRIORITY_REASONS } from '../services/reports.js'
 import { toAppeal } from './safety.js'
@@ -281,6 +282,18 @@ export function moderationRoutes(r: Router) {
       const id = await openJuryCase(ctx, body.attemptId, user.id)
       const c = await ctx.db.juryCase.findUniqueOrThrow({ where: { id }, select: { id: true, status: true, outcome: true, assignments: { select: { vote: true } } } })
       return { id: c.id, status: c.status, outcome: c.outcome, jurors: c.assignments.length, votes: c.assignments.filter((a) => a.vote).length }
+    },
+  })
+
+  r.route({
+    method: 'POST',
+    url: '/moderation/jury-cases/close-due',
+    summary: 'Close every jury case past its deadline (also safe to call from a scheduler)',
+    auth: 'moderator',
+    limits: MOD_LIMIT,
+    response: z.object({ closed: z.number().int() }),
+    async handler({ ctx }) {
+      return { closed: await closeDueJuryCases(ctx) }
     },
   })
 

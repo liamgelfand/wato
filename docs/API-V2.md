@@ -341,8 +341,7 @@ Reports, moderation, takedown, mutes, appeals, a blind jury, voter reputation an
   either, banned/suspended users and anyone whose voting rights were revoked. Quorum is 3 votes within 48 hours. Votes are blind (a
   juror sees the clip and their own vote only; no tallies, no public votes or downvotes anywhere). Rejections need a reason code. The
   weighted majority decides, ties verify; only that outcome can mark a clip `DISPUTED`, so one rejection never changes anything, and a jury
-  never claws back points. Below quorum the case ends `NO_QUORUM` with no effect. `closeDueJuryCases` (in `services/jury.ts`) closes expired
-  cases; it must be run by a scheduler.
+  never claws back points. Below quorum the case ends `NO_QUORUM` with no effect. Expired cases are settled when a new case is opened on the clip, and by `POST /moderation/jury-cases/close-due` (moderator; safe for a scheduler to call).
 - **Voter reputation**: each closed case records whether each juror agreed with the outcome. Weight is the smoothed agreement rate (full
   weight from 80%, floor 0.25, full weight for fewer than 5 cases); 10+ cases below 30% revokes voting rights.
 - **Screening hook** (`services/screening`): a `Screening` interface with `text` and `video` parts, behind `AppContext.screen`. The shipped
@@ -387,7 +386,7 @@ poster keys.
 ## Not done / follow-ups
 
 - **Safety follow-ups**: public campus challenges do not exist yet, so jury cases are opened by moderators (the service is ready for the
-  challenge flow); no scheduler runs `closeDueJuryCases` or expires strikes; no real text/video moderation provider; no reporter-abuse
+  challenge flow); nothing calls `POST /moderation/jury-cases/close-due` on a schedule yet (expired cases are also settled when a new case opens); no real text/video moderation provider; no reporter-abuse
   scoring (repeated dismissed reports); a lifted ban after an overturned third strike needs an admin unban; DMs and comments will need
   report/block hooks when they ship.
 - **Dares/clips follow-ups**: reactions, comments, realtime and notifications (push on dare received) are later steps.
