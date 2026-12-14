@@ -823,6 +823,7 @@ model Clip {
   readyAt          DateTime?
 
   attempt DareAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+}
 
 // Landing-page email capture (apps web).
 model WaitlistEntry {
