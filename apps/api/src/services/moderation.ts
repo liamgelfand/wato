@@ -50,17 +50,44 @@ export async function resolveTarget(db: Tx, type: SafetyTargetType, id: string):
     if (!d) throw notFound()
     return { type, id, ownerId: d.giverId, hidden: d.hiddenAt !== null }
   }
+  if (type === 'COMMENT') {
+    const c = await db.clipComment.findUnique({ where: { id }, select: { authorId: true, hiddenAt: true } })
+    if (!c) throw notFound()
+    return { type, id, ownerId: c.authorId, hidden: c.hiddenAt !== null }
+  }
+  if (type === 'MESSAGE') {
+    const m = await db.directMessage.findUnique({ where: { id }, select: { senderId: true, hiddenAt: true } })
+    if (!m) throw notFound()
+    return { type, id, ownerId: m.senderId, hidden: m.hiddenAt !== null }
+  }
   const a = await db.dareAttempt.findUnique({ where: { id }, select: { userId: true, hiddenAt: true } })
   if (!a) throw notFound()
   return { type, id, ownerId: a.userId, hidden: a.hiddenAt !== null }
 }
 
-type HideType = 'DARE' | 'CLIP'
+export type HideType = 'DARE' | 'CLIP' | 'COMMENT' | 'MESSAGE'
+export const isHideType = (type: SafetyTargetType | null | undefined): type is HideType => !!type && type !== 'USER'
+
+/** Sets or clears `hiddenAt` on the target row. Returns whether a row changed. */
+async function setHidden(db: Tx, type: HideType, id: string, hiddenAt: Date | null): Promise<boolean> {
+  const where = { id, hiddenAt: hiddenAt ? null : { not: null } }
+  const data = { hiddenAt }
+  const res =
+    type === 'DARE'
+      ? await db.dare.updateMany({ where, data })
+      : type === 'COMMENT'
+        ? await db.clipComment.updateMany({ where, data })
+        : type === 'MESSAGE'
+          ? await db.directMessage.updateMany({ where, data })
+          : await db.dareAttempt.updateMany({ where, data })
+  return res.count === 1
+}
 type HoldSource = 'AUTO_REPORTS' | 'MODERATOR' | 'STRIKE' | 'SCREENING'
 
 /** Attempt ids a hide of this target affects (a hidden dare hides all of its clips). */
 async function affectedAttemptIds(db: Tx, type: HideType, id: string): Promise<string[]> {
   if (type === 'CLIP') return [id]
+  if (type !== 'DARE') return []
   return (await db.dareAttempt.findMany({ where: { dareId: id }, select: { id: true } })).map((a) => a.id)
 }
 
@@ -78,17 +105,15 @@ export async function placeHold(
   strikeId?: string,
 ): Promise<boolean> {
   await db.contentHold.create({ data: { targetType: type, targetId: id, source, strikeId } })
-  const where = { id, hiddenAt: null }
-  const data = { hiddenAt: now }
-  const res = type === 'DARE' ? await db.dare.updateMany({ where, data }) : await db.dareAttempt.updateMany({ where, data })
-  const voided = await db.juryCase.updateMany({
-    where: { status: 'OPEN', attemptId: { in: await affectedAttemptIds(db, type, id) } },
-    data: { status: 'NO_QUORUM', closedAt: now },
-  })
+  const changed = await setHidden(db, type, id, now)
+  const attemptIds = await affectedAttemptIds(db, type, id)
+  const voided = attemptIds.length
+    ? await db.juryCase.updateMany({ where: { status: 'OPEN', attemptId: { in: attemptIds } }, data: { status: 'NO_QUORUM', closedAt: now } })
+    : { count: 0 }
   if (voided.count > 0) {
     await audit(db, { actorId: null, action: 'JURY_VOID', targetType: type, targetId: id, meta: { cases: voided.count } })
   }
-  return res.count === 1
+  return changed
 }
 
 /**
@@ -113,9 +138,7 @@ export async function releaseHolds(
     data: { releasedAt: now },
   })
   if ((await db.contentHold.count({ where: { targetType: type, targetId: id, releasedAt: null } })) > 0) return false
-  const where = { id, hiddenAt: { not: null } }
-  const res = type === 'DARE' ? await db.dare.updateMany({ where, data: { hiddenAt: null } }) : await db.dareAttempt.updateMany({ where, data: { hiddenAt: null } })
-  return res.count === 1
+  return setHidden(db, type, id, null)
 }
 
 export interface StrikeOutcome {
@@ -151,7 +174,7 @@ export async function issueStrike(
       },
       select: { id: true },
     })
-    if (input.hideTarget && (input.targetType === 'DARE' || input.targetType === 'CLIP') && input.targetId) {
+    if (input.hideTarget && isHideType(input.targetType) && input.targetId) {
       await placeHold(tx, input.targetType, input.targetId, 'STRIKE', now, strike.id)
     }
     const active = await tx.strike.count({ where: { userId: input.userId, revokedAt: null, expiresAt: { gt: now } } })

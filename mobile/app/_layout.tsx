@@ -44,6 +44,8 @@ function AppShell() {
         <Stack.Screen name="edu-verify" />
         <Stack.Screen name="people/index" />
         <Stack.Screen name="people/blocked" />
+        <Stack.Screen name="messages/index" />
+        <Stack.Screen name="messages/[id]" />
         <Stack.Screen name="user/[username]" />
         <Stack.Screen name="groups/new" options={{ presentation: 'modal' }} />
         <Stack.Screen name="groups/join" options={{ presentation: 'modal' }} />

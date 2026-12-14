@@ -10,7 +10,9 @@ import { securityPlugin } from './plugins/security.js'
 import { authRoutes } from './routes/auth.js'
 import { blockRoutes, friendRoutes } from './routes/friends.js'
 import { attemptRoutes } from './routes/attempts.js'
+import { clipSocialRoutes } from './routes/clip-social.js'
 import { dareRoutes } from './routes/dares.js'
+import { dmRoutes } from './routes/dm.js'
 import { feedRoutes } from './routes/feed.js'
 import { groupRoutes } from './routes/groups.js'
 import { healthRoutes } from './routes/health.js'
@@ -19,6 +21,7 @@ import { moderationRoutes } from './routes/moderation.js'
 import { safetyRoutes } from './routes/safety.js'
 import { userRoutes } from './routes/users.js'
 import { webhookRoutes } from './routes/webhooks.js'
+import { REALTIME_PATH, RealtimeHub } from './services/realtime.js'
 import { AccessTokens } from './services/access-token.js'
 import { createEmailSender, type EmailSender } from './services/email.js'
 import { createMedia, type Media } from './services/media/index.js'
@@ -29,6 +32,7 @@ import { createScreening, type Screening } from './services/screening/index.js'
 declare module 'fastify' {
   interface FastifyInstance {
     routeTable: RouteInfo[]
+    realtime: RealtimeHub
   }
   interface FastifyRequest {
     /** Raw JSON body, kept for webhook signature verification. */
@@ -130,6 +134,7 @@ export async function buildApp(env: Env, deps: AppDeps = {}): Promise<FastifyIns
     passwords: new Passwords(env.BCRYPT_COST),
     media: deps.media ?? createMedia(env),
     screen: deps.screen ?? createScreening(),
+    realtime: new RealtimeHub(() => ctx, app.log),
     now: deps.now ?? (() => new Date()),
   }
 
@@ -148,10 +153,24 @@ export async function buildApp(env: Env, deps: AppDeps = {}): Promise<FastifyIns
   safetyRoutes(router)
   juryRoutes(router)
   moderationRoutes(router)
+  clipSocialRoutes(router)
+  dmRoutes(router)
   webhookRoutes(router)
+  // The WebSocket is not a Fastify route (it is upgraded on the HTTP server), but belongs in the route table.
+  router.table.push({
+    method: 'GET',
+    url: REALTIME_PATH,
+    summary: 'WebSocket for live comments, reactions and new DMs (first message authenticates with the access token)',
+    auth: 'user',
+    status: 101,
+    limits: ['realtime-connect-ip: 60/60s per ip'],
+  })
+  ctx.realtime.attach(app.server)
+  app.decorate('realtime', ctx.realtime)
   app.decorate('routeTable', router.table)
 
   app.addHook('onClose', async () => {
+    await ctx.realtime.close()
     await limiter.close()
     await ownedDb?.close()
   })

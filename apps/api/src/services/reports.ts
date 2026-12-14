@@ -1,6 +1,7 @@
 import { Prisma, type SafetyReason, type SafetyTargetType } from '@prisma/client'
 import { badRequest, conflict, notFound } from '../lib/errors.js'
 import type { AppContext, AuthUser } from '../lib/router.js'
+import { findViewableClip } from './clip-social.js'
 import { loadVisibleDare, postedAttemptsWhere } from './dares.js'
 import { audit, placeHold, resolveTarget, type TargetInfo } from './moderation.js'
 
@@ -21,6 +22,31 @@ async function reportableTarget(ctx: AppContext, user: AuthUser, type: SafetyTar
     const dare = await loadVisibleDare(ctx, user, id)
     if (dare.giverId === user.id) throw badRequest('INVALID_TARGET', 'You cannot report your own content')
     return { type, id, ownerId: dare.giverId, hidden: false }
+  }
+  if (type === 'COMMENT') {
+    // Only comments the reporter can see: on a clip they may view, from someone who has not blocked them.
+    const comment = await ctx.db.clipComment.findFirst({
+      where: { id, hiddenAt: null, deletedAt: null, author: { deletedAt: null, bannedAt: null, blocksMade: { none: { blockedId: user.id } } } },
+      select: { attemptId: true, authorId: true },
+    })
+    if (!comment || !(await findViewableClip(ctx.db, user.id, comment.attemptId))) throw notFound()
+    if (comment.authorId === user.id) throw badRequest('INVALID_TARGET', 'You cannot report your own content')
+    return { type, id, ownerId: comment.authorId, hidden: false }
+  }
+  if (type === 'MESSAGE') {
+    // Only messages in a thread the reporter is part of. Reporting someone you blocked is fine.
+    const message = await ctx.db.directMessage.findFirst({
+      where: {
+        id,
+        hiddenAt: null,
+        thread: { OR: [{ userAId: user.id }, { userBId: user.id }] },
+        sender: { deletedAt: null, bannedAt: null, blocksMade: { none: { blockedId: user.id } } },
+      },
+      select: { senderId: true },
+    })
+    if (!message) throw notFound()
+    if (message.senderId === user.id) throw badRequest('INVALID_TARGET', 'You cannot report your own content')
+    return { type, id, ownerId: message.senderId, hidden: false }
   }
   const visible = await postedAttemptsWhere(ctx.db, user.id, { scope: 'all', ignoreMutes: true })
   const attempt = await ctx.db.dareAttempt.findFirst({ where: { AND: [visible, { id }] }, select: { userId: true } })
@@ -75,7 +101,7 @@ export async function createReport(
 /** Report raised by pre-post screening: no reporter, always high priority for review. */
 export async function raiseSystemReport(
   ctx: AppContext,
-  input: { targetType: 'DARE' | 'CLIP'; targetId: string; ownerId: string; reason: SafetyReason; labels: string[] },
+  input: { targetType: 'DARE' | 'CLIP' | 'COMMENT' | 'MESSAGE'; targetId: string; ownerId: string; reason: SafetyReason; labels: string[] },
 ) {
   const existing = await ctx.db.safetyReport.count({
     where: { reporterId: null, targetType: input.targetType, targetId: input.targetId, status: 'OPEN' },

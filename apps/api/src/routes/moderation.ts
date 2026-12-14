@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client'
+import type { Prisma, SafetyTargetType } from '@prisma/client'
 import { z } from 'zod'
 import {
   auditLogQuerySchema,
@@ -21,7 +21,7 @@ import {
 import { badRequest, conflict, notFound } from '../lib/errors.js'
 import { keysetAfter, toKeysetPage } from '../lib/pagination.js'
 import type { AppContext, AuthUser, Router } from '../lib/router.js'
-import { assertCanActOn, audit, banUser, issueStrike, placeHold, releaseHolds, resolveTarget, STRIKE_BAN_NOTE } from '../services/moderation.js'
+import { assertCanActOn, audit, banUser, isHideType, issueStrike, placeHold, releaseHolds, resolveTarget, STRIKE_BAN_NOTE, type HideType } from '../services/moderation.js'
 import { closeDueJuryCases, openJuryCase } from '../services/jury.js'
 import { publicUserSelect, toPublicUser } from '../services/profile.js'
 import { HIGH_PRIORITY_REASONS } from '../services/reports.js'
@@ -40,7 +40,7 @@ interface ActionResult {
 async function takeAction(
   ctx: AppContext,
   actor: AuthUser,
-  input: { targetType: 'USER' | 'DARE' | 'CLIP'; targetId: string; reason: SafetyReason; hide: boolean; strike: boolean; note?: string },
+  input: { targetType: SafetyTargetType; targetId: string; reason: SafetyReason; hide: boolean; strike: boolean; note?: string },
 ): Promise<ActionResult> {
   const target = await resolveTarget(ctx.db, input.targetType, input.targetId)
   await assertCanActOn(ctx.db, actor, target.ownerId)
@@ -51,7 +51,7 @@ async function takeAction(
   if (input.hide && input.targetType !== 'USER') {
     if (!tied) {
       await ctx.db.$transaction(async (tx) => {
-        await placeHold(tx, input.targetType as 'DARE' | 'CLIP', input.targetId, 'MODERATOR', ctx.now())
+        await placeHold(tx, input.targetType as HideType, input.targetId, 'MODERATOR', ctx.now())
         await audit(tx, { actorId: actor.id, action: 'TAKEDOWN', targetType: input.targetType, targetId: input.targetId, meta: { reason: input.reason, note: input.note ?? null } })
       })
     }
@@ -101,12 +101,16 @@ export function moderationRoutes(r: Router) {
         include: { owner: { select: publicUserSelect } },
       })
       const page = rows.slice(0, query.limit)
-      const [counts, dares, attempts] = await Promise.all([
+      const idsOf = (type: SafetyTargetType) => page.filter((p) => p.targetType === type).map((p) => p.targetId)
+      const [counts, dares, attempts, comments, messages] = await Promise.all([
         Promise.all(page.map((p) => ctx.db.safetyReport.count({ where: { targetType: p.targetType, targetId: p.targetId, reporterId: { not: null } } }))),
-        ctx.db.dare.findMany({ where: { id: { in: page.filter((p) => p.targetType === 'DARE').map((p) => p.targetId) }, hiddenAt: { not: null } }, select: { id: true } }),
-        ctx.db.dareAttempt.findMany({ where: { id: { in: page.filter((p) => p.targetType === 'CLIP').map((p) => p.targetId) }, hiddenAt: { not: null } }, select: { id: true } }),
+        ctx.db.dare.findMany({ where: { id: { in: idsOf('DARE') }, hiddenAt: { not: null } }, select: { id: true } }),
+        ctx.db.dareAttempt.findMany({ where: { id: { in: idsOf('CLIP') }, hiddenAt: { not: null } }, select: { id: true } }),
+        ctx.db.clipComment.findMany({ where: { id: { in: idsOf('COMMENT') } }, select: { id: true, body: true, hiddenAt: true } }),
+        ctx.db.directMessage.findMany({ where: { id: { in: idsOf('MESSAGE') } }, select: { id: true, body: true, hiddenAt: true } }),
       ])
-      const hiddenIds = new Set([...dares, ...attempts].map((x) => x.id))
+      const hiddenIds = new Set([...dares, ...attempts, ...[...comments, ...messages].filter((x) => x.hiddenAt)].map((x) => x.id))
+      const previews = new Map([...comments, ...messages].map((x) => [x.id, x.body]))
       const countOf = new Map(page.map((p, i) => [p.id, counts[i] ?? 0]))
       return toKeysetPage(rows, query.limit, (p) => p.createdAt, (p) => ({
         id: p.id,
@@ -120,6 +124,7 @@ export function moderationRoutes(r: Router) {
         targetHidden: hiddenIds.has(p.targetId),
         priority: HIGH_PRIORITY_REASONS.includes(p.reason) ? ('HIGH' as const) : ('NORMAL' as const),
         automated: p.reporterId === null,
+        preview: previews.get(p.targetId) ?? null,
         resolution: p.resolution,
         createdAt: p.createdAt.toISOString(),
       }))
@@ -190,7 +195,7 @@ export function moderationRoutes(r: Router) {
   r.route({
     method: 'POST',
     url: '/moderation/takedowns',
-    summary: 'Take down a dare or clip immediately (consent requests, urgent reports), optionally with a strike',
+    summary: 'Take down a dare, clip, comment or message immediately (consent requests, urgent reports), optionally with a strike',
     auth: 'moderator',
     limits: MOD_LIMIT,
     body: takedownRequestSchema,
@@ -203,7 +208,7 @@ export function moderationRoutes(r: Router) {
   r.route({
     method: 'POST',
     url: '/moderation/restorations',
-    summary: 'Restore a hidden dare or clip',
+    summary: 'Restore a hidden dare, clip, comment or message',
     auth: 'moderator',
     limits: MOD_LIMIT,
     body: restoreRequestSchema,
@@ -270,7 +275,7 @@ export function moderationRoutes(r: Router) {
             const { targetType, targetId } = appeal.strike
             // Release only the hold this strike created. Other strikes, moderator takedowns, report
             // thresholds and screening holds on the same content keep it hidden.
-            if ((targetType === 'DARE' || targetType === 'CLIP') && targetId) {
+            if (isHideType(targetType) && targetId) {
               if (await releaseHolds(tx, targetType, targetId, now, { strikeId: appeal.strike.id })) {
                 await audit(tx, { actorId: user.id, action: 'RESTORE', targetType, targetId, meta: { via: 'appeal', strikeId: appeal.strike.id } })
               }

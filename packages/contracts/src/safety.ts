@@ -3,7 +3,7 @@ import { pageSchema, paginationQuerySchema } from './common.js'
 import { dareCategorySchema } from './dare.js'
 import { publicUserSchema } from './user.js'
 
-export const safetyTargetTypeSchema = z.enum(['USER', 'DARE', 'CLIP'])
+export const safetyTargetTypeSchema = z.enum(['USER', 'DARE', 'CLIP', 'COMMENT', 'MESSAGE'])
 export type SafetyTargetType = z.infer<typeof safetyTargetTypeSchema>
 
 export const safetyReasonSchema = z.enum([
@@ -19,7 +19,7 @@ export const safetyReasonSchema = z.enum([
 ])
 export type SafetyReason = z.infer<typeof safetyReasonSchema>
 
-/** For `CLIP`, `targetId` is the attempt id. */
+/** For `CLIP`, `targetId` is the attempt id; for `COMMENT` and `MESSAGE` it is the comment or message id. */
 export const createReportRequestSchema = z.object({
   targetType: safetyTargetTypeSchema,
   targetId: z.string().min(1).max(64),
@@ -114,6 +114,8 @@ export const moderationReportSchema = z.object({
   /** Queue order: consent and sexual-content reports first, then oldest first. Target: act within an hour. */
   priority: z.enum(['HIGH', 'NORMAL']),
   automated: z.boolean(),
+  /** The reported text, for COMMENT and MESSAGE targets only (the reporter chose to share it). */
+  preview: z.string().nullable(),
   resolution: z.string().nullable(),
   createdAt: z.iso.datetime(),
 })
@@ -124,14 +126,14 @@ export const resolveReportRequestSchema = z.object({
   note: z.string().trim().max(280).optional(),
 })
 export const takedownRequestSchema = z.object({
-  targetType: z.enum(['DARE', 'CLIP']),
+  targetType: z.enum(['DARE', 'CLIP', 'COMMENT', 'MESSAGE']),
   targetId: z.string().min(1).max(64),
   reason: safetyReasonSchema,
   strike: z.boolean().default(false),
   note: z.string().trim().max(280).optional(),
 })
 export const restoreRequestSchema = z.object({
-  targetType: z.enum(['DARE', 'CLIP']),
+  targetType: z.enum(['DARE', 'CLIP', 'COMMENT', 'MESSAGE']),
   targetId: z.string().min(1).max(64),
   note: z.string().trim().max(280).optional(),
 })

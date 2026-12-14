@@ -12,6 +12,7 @@ schema (`prisma/schema.prisma`, the single source of truth).
 - [Conventions](#conventions)
 - [Route table](#route-table)
 - [Dares, clips and the feed](#dares-clips-and-the-feed-step-4)
+- [Reactions, comments, DMs and realtime](#reactions-comments-dms-and-realtime-step-5)
 - [Auth design](#auth-design)
 - [Database changes](#database-changes)
 - [Security review lessons applied](#security-review-lessons-applied)
@@ -194,19 +195,67 @@ Generated from the route registry (`app.routeTable`); a unit test fails if a rou
 | `POST /jury/cases/:id/vote` | adult | Cast your one blind vote. Rejections need a reason code. Nothing is revealed until the case closes | 204 | jury-vote-user: 60/3600s per user |
 | `GET /moderation/reports` | moderator | Moderation queue: reports newest first; filter to HIGH priority (consent, sexual) to work them first | 200 | moderation-user: 1200/3600s per user |
 | `POST /moderation/reports/:id/resolve` | moderator | Resolve a report and every other open report on the same target (dismiss, hide, remove and strike, or strike the user) | 200 | moderation-user: 1200/3600s per user |
-| `POST /moderation/takedowns` | moderator | Take down a dare or clip immediately (consent requests, urgent reports), optionally with a strike | 200 | moderation-user: 1200/3600s per user |
-| `POST /moderation/restorations` | moderator | Restore a hidden dare or clip | 204 | moderation-user: 1200/3600s per user |
+| `POST /moderation/takedowns` | moderator | Take down a dare, clip, comment or message immediately (consent requests, urgent reports), optionally with a strike | 200 | moderation-user: 1200/3600s per user |
+| `POST /moderation/restorations` | moderator | Restore a hidden dare, clip, comment or message | 204 | moderation-user: 1200/3600s per user |
 | `GET /moderation/appeals` | moderator | Appeals awaiting a decision | 200 | moderation-user: 1200/3600s per user |
 | `POST /moderation/appeals/:id/resolve` | moderator | Decide an appeal: uphold the original decision or overturn it (clip confirmed, or strike revoked and content restored) | 204 | moderation-user: 1200/3600s per user |
 | `POST /moderation/jury-cases` | moderator | Open a blind jury case for a posted clip (public challenges). Draws jurors who are not participants or their friends | 201 | moderation-user: 1200/3600s per user |
 | `POST /moderation/users/:id/ban` | admin | Ban an account (admins only): sessions are revoked and the user disappears from every read path | 204 | moderation-user: 1200/3600s per user |
 | `POST /moderation/users/:id/unban` | admin | Lift a ban and any suspension (admins only) | 204 | moderation-user: 1200/3600s per user |
 | `GET /moderation/audit-log` | admin | Append-only log of moderation and enforcement actions (admins only) | 200 | moderation-user: 1200/3600s per user |
+| `GET /attempts/:id/reactions` | adult | Reaction counts on a clip you can see, and your own reaction | 200 | reaction-read-user: 240/60s per user |
+| `PUT /attempts/:id/reaction` | adult | React to a clip (one reaction per person; sending another replaces it). There is no downvote | 200 | reaction-user-min: 60/60s per user; reaction-user-hour: 600/3600s per user |
+| `DELETE /attempts/:id/reaction` | adult | Remove your reaction from a clip (idempotent) | 200 | reaction-user-min: 60/60s per user |
+| `GET /attempts/:id/comments` | adult | Comments on a clip you can see, newest first (hides blocked and muted people; cursor paginated) | 200 | comment-read-user: 240/60s per user |
+| `POST /attempts/:id/comments` | adult | Comment on a clip you can see (1 to 280 characters, screened, delivered live to people watching) | 201 | comment-user-min: 10/60s per user; comment-user-hour: 120/3600s per user |
+| `DELETE /comments/:id` | adult | Delete a comment you wrote, or any comment on your own clip | 204 | comment-delete-user: 60/3600s per user |
+| `POST /dm/threads` | adult | Open (or fetch) your 1:1 thread with a friend. Strangers, blocked users and removed accounts are a 404 | 200 | dm-open-user: 60/3600s per user |
+| `GET /dm/threads` | adult | Your inbox: threads with messages, most recent first (blocked and removed people are hidden) | 200 | dm-read-user: 240/60s per user |
+| `GET /dm/threads/:id` | adult | One of your threads (participants only) | 200 | dm-read-user: 240/60s per user |
+| `GET /dm/threads/:id/messages` | adult | Messages in one of your threads, newest first (participants only; cursor paginated) | 200 | dm-read-user: 240/60s per user |
+| `POST /dm/threads/:id/messages` | adult | Send a message (1 to 1000 characters, friends only, screened, delivered live) | 201 | dm-send-user-min: 30/60s per user; dm-send-user-hour: 600/3600s per user |
+| `POST /dm/threads/:id/read` | adult | Mark a thread as read up to now | 204 | dm-read-mark-user: 240/60s per user |
+| `GET /realtime` | user | WebSocket for live comments, reactions and new DMs (first message authenticates with the access token) | 101 | realtime-connect-ip: 60/60s per ip |
 | `POST /webhooks/stream` | public | Cloudflare Stream webhook (HMAC signature verified; replays outside 5 minutes rejected) | 204 | webhook-stream-ip: 600/60s per ip |
 | `GET /health` | public | Liveness | 200 | global per-IP |
 
 Request/response shapes live in `packages/contracts/src` (`auth.ts`, `user.ts`, `friend.ts`, `group.ts`, `common.ts`).
 There is no generated OpenAPI document yet; the contracts are the schema source.
+
+## Reactions, comments, DMs and realtime (step 5)
+
+Migration `prisma/migrations/20261217000000_v2_reactions_comments_dms` adds `ClipReaction`, `ClipComment`, `DmThread` and
+`DirectMessage`, and the `COMMENT` and `MESSAGE` values of `SafetyTargetType`. Legacy `AttemptReaction`, `AttemptComment`,
+`MessageThread` and `Message` belong to the old backend and are untouched.
+
+- **Reactions** (`FIRE DEAD WOW W`): one per person per clip; `PUT` replaces it, `DELETE` removes it. Counts exclude people on either
+  side of a block with the viewer. There is no downvote and no public list of who reacted.
+- **Clip visibility** for reactions, comments and live subscriptions is exactly the feed rule (`findViewableClip`): a posted, ready,
+  unhidden clip in the viewer's audience, with neither author nor dare-giver blocked. Everything else is the same `404` as a missing clip.
+- **Comments**: 1 to 280 characters, trimmed, no control characters. The list hides held and removed comments and comments from blocked
+  or muted people. Authors can delete their own; the clip's author can delete any comment on it (soft delete: the text is kept so reports
+  filed before the removal stay reviewable). Comments are screened with the text screen (`BLOCK` is `422 CONTENT_BLOCKED`; `REVIEW`
+  posts and opens an automated report). Sends are limited to 10/min and 120/h per user and 8/min per clip.
+- **Direct messages**: 1:1, friends only. `POST /dm/threads` is get-or-create (a pair has one thread, `userAId < userBId`). Only the two
+  participants can read a thread. A block in either direction, or a banned or deleted counterpart, makes the whole thread a `404` for both
+  sides and removes it from the inbox; sending after an unfriend is `403 NOT_FRIENDS`. Messages are 1 to 1000 characters and screened like
+  comments (a `REVIEW` verdict delivers the message and opens an automated report that a moderator can see; `BLOCK` refuses it). Sends are
+  limited to 30/min and 600/h per user and 20/min per thread. Unread counts come from a per-participant read marker.
+- **Suspended users** cannot react, comment or send DMs (`403 ACCOUNT_SUSPENDED`).
+- **Reports and moderation**: `POST /reports` accepts `COMMENT` and `MESSAGE` targets (`targetId` is the comment or message id). A
+  comment must be visible to the reporter; a message must be in a thread the reporter is part of (reporting someone you blocked is fine).
+  Comments and messages use the same holds, auto-hide threshold, takedown, restore, strike and appeal flow as clips; a held comment or
+  message disappears from every read path. The moderation queue shows the reported text as `preview` for these two types only.
+- **Realtime** (`GET /realtime`, WebSocket upgrade on the API's HTTP server, JSON text frames; schemas in
+  `packages/contracts/src/social.ts`). The first client message must be `{ "type": "auth", "token": "<access token>" }` within 5 seconds (the
+  token is never sent in the URL, so it never reaches logs); invalid tokens close with `4401`, banned or under-18 accounts with `4403`.
+  Then `{ "type": "subscribe", "attemptId" }` (max 5 per socket; visibility is checked as for REST and anything else answers
+  `{ "type": "error", "code": "NOT_FOUND" }`) delivers `comment.created`, `comment.removed` and `reaction` events for that clip.
+  `dm.message` events for your threads arrive without subscribing. Every delivery re-checks that the clip is not hidden and the author is
+  not blocked with (or, for comments, muted by) the receiver. Once a minute the server revalidates each socket's session (revoked or
+  banned: close `4440`), drops subscriptions the viewer can no longer see and pings; a socket that misses a ping is terminated. Limits:
+  60 connections/min per IP, 5 sockets per user (the oldest is closed with `4409`), 2 KB frames, 40 inbound messages per 10 s (`4429`).
+  Events are only delivered to sockets on the same API process: running several instances needs a Redis pub/sub fan-out (not built).
 
 ## Auth design
 
@@ -308,50 +357,91 @@ presigning, no SDK) are the real ones. The Cloudflare implementations are unit t
 exercised against live Cloudflare** in CI; verify them in a staging account before launch. With the fake provider locally, finish a
 clip by sending a correctly signed webhook yourself (see `signWebhook` in `src/services/media/webhook.ts`).
 
-## Safety (step 6)
-
-Reports, moderation, takedown, mutes, appeals, a blind jury, voter reputation and pre-post screening. Schema in migration
-`prisma/migrations/20261215000000_v2_safety` (additive: new enums/tables `SafetyReport`, `Mute`, `Strike`, `Appeal`, `AuditLog`,
-`JuryCase`, `JuryAssignment`, `VoterReputation`, and `ContentHold` from migration `20261216000000_v2_content_holds`; nullable `hiddenAt` on `Dare` and `DareAttempt`; nullable `bannedAt` and
-`suspendedUntil` on `User`). The legacy `Report` model is untouched.
-
-- **Reports** (`POST /reports`): target `USER`, `DARE` or `CLIP` (for `CLIP`, `targetId` is the **attempt id**). Reasons: `HARASSMENT`,
-  `SEXUAL`, `DANGEROUS`, `ILLEGAL`, `HATE`, `SPAM`, `NON_CONSENT`, `IMPERSONATION`, `OTHER`. One report per reporter per target (`409
-  ALREADY_REPORTED`). Targets you cannot see are `404`; you cannot report yourself or your own content. Limits: 20/h and 60/day per user,
-  100/h per IP. At `REPORT_HIDE_THRESHOLD` distinct open reporters a dare or clip is hidden automatically (audited as `AUTO_HIDE`) until a
-  moderator decides; dismissing the reports restores it. Users are never auto-hidden.
+## Safety (step 6)
+
+
+
+Reports, moderation, takedown, mutes, appeals, a blind jury, voter reputation and pre-post screening. Schema in migration
+
+`prisma/migrations/20261215000000_v2_safety` (additive: new enums/tables `SafetyReport`, `Mute`, `Strike`, `Appeal`, `AuditLog`,
+
+`JuryCase`, `JuryAssignment`, `VoterReputation`, and `ContentHold` from migration `20261216000000_v2_content_holds`; nullable `hiddenAt` on `Dare` and `DareAttempt`; nullable `bannedAt` and
+
+`suspendedUntil` on `User`). The legacy `Report` model is untouched.
+
+
+
+- **Reports** (`POST /reports`): target `USER`, `DARE` or `CLIP` (for `CLIP`, `targetId` is the **attempt id**). Reasons: `HARASSMENT`,
+
+  `SEXUAL`, `DANGEROUS`, `ILLEGAL`, `HATE`, `SPAM`, `NON_CONSENT`, `IMPERSONATION`, `OTHER`. One report per reporter per target (`409
+
+  ALREADY_REPORTED`). Targets you cannot see are `404`; you cannot report yourself or your own content. Limits: 20/h and 60/day per user,
+
+  100/h per IP. At `REPORT_HIDE_THRESHOLD` distinct open reporters a dare or clip is hidden automatically (audited as `AUTO_HIDE`) until a
+
+  moderator decides; dismissing the reports restores it. Users are never auto-hidden.
+
 - **Holds**: content is hidden while any `ContentHold` is active (`AUTO_REPORTS`, `MODERATOR`, `STRIKE`, `SCREENING`). Dismissing reports
   releases only automatic and screening holds; a moderator restoration releases all; overturning a strike releases only the hold that
   strike created, so content hidden for any other reason stays hidden. Hiding a clip or dare voids its open jury cases (`NO_QUORUM`).
-- **Moderation queue** (`moderator`): `GET /moderation/reports` is newest first with `priority` (`HIGH` for `NON_CONSENT` and `SEXUAL`; filter
-  `?priority=HIGH` to work consent takedowns first; target is under an hour), `targetReportCount` and `targetHidden`. Resolving a report
-  (`DISMISS`, `HIDE`, `REMOVE_AND_STRIKE`, `STRIKE_USER`) resolves every open report on the same target. `POST /moderation/takedowns` and
-  `/moderation/restorations` act directly. Moderators cannot act on themselves or on staff; admins can act on staff.
-- **Audit log**: every enforcement action (takedown, restore, auto-hide, strike, ban/unban, report and appeal decisions, jury open/close,
-  voting revoked) writes an append-only `AuditLog` row. `GET /moderation/audit-log` is admin only.
-- **Strikes**: a strike lasts 180 days. 1 active strike warns, 2 suspend for 7 days (a suspended user cannot create dares or attempts), 3 ban.
-  A ban revokes all sessions and removes the user from every read path. Overturning a strike appeal also lifts a ban the strike ladder caused (never an admin ban) once active strikes are back under 3; appeals must be filed before the ban, since banned users cannot authenticate. Admins can ban and unban directly.
-- **Appeals**: the completer can appeal a disputed clip once (`POST /attempts/:id/appeal`); any user can appeal a strike (`POST /appeals`,
-  ids from `GET /safety/status`). A moderator upholds or overturns: a clip becomes `CONFIRMED`; a revoked strike restores its content and
-  lifts a suspension it caused. Banned users cannot authenticate, so ban appeals go to the published support contact (out of band).
-- **Block and mute enforcement**: blocks (both directions) and bans are excluded in every read path: feed, dares list/detail, attempts by
-  id (including the dare-giver path, which previously bypassed blocks), friends, friend search, friend requests, group members and
-  profiles. Hidden dares and clips are excluded from feed, dare lists, dare/attempt lookups. Mutes are one way and soft: the muted user's
-  clips and dares leave your feed and dare inbox, but their profile and direct links still load, and they are never told. The matrix is
-  covered by `tests/integration/safety.test.ts`.
-- **Blind jury** (`/jury/*`, jurors get a minimal view: dare text, duration and signed playback only; no ids, author or giver; hidden or taken-down clips are a uniform `404`; opened by a moderator with `POST /moderation/jury-cases`): 5 jurors are drawn at random from campus-verified
-  adults on the author's campus, excluding the author, the dare-giver, the dare's group members, friends of either, anyone blocked with
-  either, banned/suspended users and anyone whose voting rights were revoked. Quorum is 3 votes within 48 hours. Votes are blind (a
-  juror sees the clip and their own vote only; no tallies, no public votes or downvotes anywhere). Rejections need a reason code. The
-  weighted majority decides, ties verify; only that outcome can mark a clip `DISPUTED`, so one rejection never changes anything, and a jury
-  never claws back points. Below quorum the case ends `NO_QUORUM` with no effect. Expired cases are settled when a new case is opened on the clip, and by `POST /moderation/jury-cases/close-due` (moderator; safe for a scheduler to call).
-- **Voter reputation**: each closed case records whether each juror agreed with the outcome. Weight is the smoothed agreement rate (full
-  weight from 80%, floor 0.25, full weight for fewer than 5 cases); 10+ cases below 30% revokes voting rights.
-- **Screening hook** (`services/screening`): a `Screening` interface with `text` and `video` parts, behind `AppContext.screen`. The shipped
-  implementation is fake: a text blocklist (`BLOCK` refuses a dare with `422 CONTENT_BLOCKED`, `REVIEW` posts it and raises an automated
-  report) and a pass-through video moderation. Video moderation runs when a clip becomes ready: `BLOCK` rejects it, `REVIEW` or a provider error
-  posts it hidden and raises an automated report (fail closed). Replace `createScreening()` with a real provider to go live.
-
+- **Moderation queue** (`moderator`): `GET /moderation/reports` is newest first with `priority` (`HIGH` for `NON_CONSENT` and `SEXUAL`; filter
+
+  `?priority=HIGH` to work consent takedowns first; target is under an hour), `targetReportCount` and `targetHidden`. Resolving a report
+
+  (`DISMISS`, `HIDE`, `REMOVE_AND_STRIKE`, `STRIKE_USER`) resolves every open report on the same target. `POST /moderation/takedowns` and
+
+  `/moderation/restorations` act directly. Moderators cannot act on themselves or on staff; admins can act on staff.
+
+- **Audit log**: every enforcement action (takedown, restore, auto-hide, strike, ban/unban, report and appeal decisions, jury open/close,
+
+  voting revoked) writes an append-only `AuditLog` row. `GET /moderation/audit-log` is admin only.
+
+- **Strikes**: a strike lasts 180 days. 1 active strike warns, 2 suspend for 7 days (a suspended user cannot create dares or attempts), 3 ban.
+
+  A ban revokes all sessions and removes the user from every read path. Overturning a strike appeal also lifts a ban the strike ladder caused (never an admin ban) once active strikes are back under 3; appeals must be filed before the ban, since banned users cannot authenticate. Admins can ban and unban directly.
+
+- **Appeals**: the completer can appeal a disputed clip once (`POST /attempts/:id/appeal`); any user can appeal a strike (`POST /appeals`,
+
+  ids from `GET /safety/status`). A moderator upholds or overturns: a clip becomes `CONFIRMED`; a revoked strike restores its content and
+
+  lifts a suspension it caused. Banned users cannot authenticate, so ban appeals go to the published support contact (out of band).
+
+- **Block and mute enforcement**: blocks (both directions) and bans are excluded in every read path: feed, dares list/detail, attempts by
+
+  id (including the dare-giver path, which previously bypassed blocks), friends, friend search, friend requests, group members and
+
+  profiles. Hidden dares and clips are excluded from feed, dare lists, dare/attempt lookups. Mutes are one way and soft: the muted user's
+
+  clips and dares leave your feed and dare inbox, but their profile and direct links still load, and they are never told. The matrix is
+
+  covered by `tests/integration/safety.test.ts`.
+
+- **Blind jury** (`/jury/*`, jurors get a minimal view: dare text, duration and signed playback only; no ids, author or giver; hidden or taken-down clips are a uniform `404`; opened by a moderator with `POST /moderation/jury-cases`): 5 jurors are drawn at random from campus-verified
+
+  adults on the author's campus, excluding the author, the dare-giver, the dare's group members, friends of either, anyone blocked with
+
+  either, banned/suspended users and anyone whose voting rights were revoked. Quorum is 3 votes within 48 hours. Votes are blind (a
+
+  juror sees the clip and their own vote only; no tallies, no public votes or downvotes anywhere). Rejections need a reason code. The
+
+  weighted majority decides, ties verify; only that outcome can mark a clip `DISPUTED`, so one rejection never changes anything, and a jury
+
+  never claws back points. Below quorum the case ends `NO_QUORUM` with no effect. Expired cases are settled when a new case is opened on the clip, and by `POST /moderation/jury-cases/close-due` (moderator; safe for a scheduler to call).
+
+- **Voter reputation**: each closed case records whether each juror agreed with the outcome. Weight is the smoothed agreement rate (full
+
+  weight from 80%, floor 0.25, full weight for fewer than 5 cases); 10+ cases below 30% revokes voting rights.
+
+- **Screening hook** (`services/screening`): a `Screening` interface with `text` and `video` parts, behind `AppContext.screen`. The shipped
+
+  implementation is fake: a text blocklist (`BLOCK` refuses a dare with `422 CONTENT_BLOCKED`, `REVIEW` posts it and raises an automated
+
+  report) and a pass-through video moderation. Video moderation runs when a clip becomes ready: `BLOCK` rejects it, `REVIEW` or a provider error
+
+  posts it hidden and raises an automated report (fail closed). Replace `createScreening()` with a real provider to go live.
+
+
+
 ## Database changes
 
 Migration `prisma/migrations/20261213000000_v2_api_auth_groups` is additive: new enums and tables (`Campus`,
@@ -390,9 +480,11 @@ poster keys.
 
 - **Safety follow-ups**: public campus challenges do not exist yet, so jury cases are opened by moderators (the service is ready for the
   challenge flow); nothing calls `POST /moderation/jury-cases/close-due` on a schedule yet (expired cases are also settled when a new case opens); no real text/video moderation provider; no reporter-abuse
-  scoring (repeated dismissed reports); DMs and comments will need
-  report/block hooks when they ship.
-- **Dares/clips follow-ups**: reactions, comments, realtime and notifications (push on dare received) are later steps.
+  scoring (repeated dismissed reports).
+- **Social follow-ups**: no push notifications for comments, reactions or DMs; no group chat, message deletion or attachments; realtime
+  is single-process (see above); a moderator takedown does not push `comment.removed` to open sockets (clients see it on refresh, and
+  no further events for the clip are sent once it is hidden).
+- **Dares/clips follow-ups**: notifications (push on dare received) are a later step.
   Orphaned uploads (an abandoned Stream slot or poster) are only cleaned when an attempt is restarted or deleted; a sweeper job is needed.
   Capture-integrity fields (duplicate-file hashing, capture timestamps) and the per-campus weekly drop are not built. Points are not
   awarded yet. The spec's 10 to 30 second clip length is configurable down to 30 seconds (`CLIP_MAX_SECONDS`) but the minimum is not enforced.

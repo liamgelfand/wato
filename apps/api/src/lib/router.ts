@@ -5,6 +5,7 @@ import type { AccessTokens } from '../services/access-token.js'
 import type { EmailSender } from '../services/email.js'
 import type { Media } from '../services/media/index.js'
 import type { Passwords } from '../services/passwords.js'
+import type { RealtimeHub } from '../services/realtime.js'
 import type { Screening } from '../services/screening/index.js'
 import type { OidcVerifier } from '../services/oidc.js'
 import type { Db } from './db.js'
@@ -21,6 +22,7 @@ export interface AppContext {
   passwords: Passwords
   media: Media
   screen: Screening
+  realtime: RealtimeHub
   now: () => Date
 }
 
@@ -97,9 +99,18 @@ export interface RouteInfo {
 export async function authenticate(ctx: AppContext, req: FastifyRequest): Promise<AuthUser> {
   const header = req.headers.authorization
   if (!header?.startsWith('Bearer ')) throw unauthorized()
-  const claims = await ctx.tokens.verify(header.slice(7))
-  if (!claims) throw unauthorized('INVALID_TOKEN', 'Invalid or expired token')
+  return authenticateToken(ctx, header.slice(7))
+}
 
+/** Verifies an access token and loads its live session and user. Shared by REST and the realtime socket. */
+export async function authenticateToken(ctx: AppContext, token: string): Promise<AuthUser> {
+  const claims = await ctx.tokens.verify(token)
+  if (!claims) throw unauthorized('INVALID_TOKEN', 'Invalid or expired token')
+  return loadSessionUser(ctx, claims)
+}
+
+/** The user behind a live session; throws when the session or user is gone, revoked, expired or banned. */
+export async function loadSessionUser(ctx: AppContext, claims: { userId: string; sessionId: string }): Promise<AuthUser> {
   // Re-read the user and the session on every request so deletion, logout and revocation take effect
   // immediately instead of waiting for the access token to expire (SECURITY-REVIEW H3).
   const session = await ctx.db.mobileRefreshToken.findFirst({
