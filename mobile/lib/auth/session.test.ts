@@ -65,6 +65,22 @@ describe('ending a session locally', () => {
     assert.equal(storage.value, null)
   })
 
+  it('a stale refresh rejected after a new sign-in does not wipe the new session', async () => {
+    const storage = new MemoryStorage(stored(1))
+    let reject!: (e: unknown) => void
+    const stale = new Promise<TokenResponse>((_, r) => (reject = r))
+    const manager = new SessionManager({ storage, refreshCall: () => stale })
+    await manager.bootstrap()
+    const pending = manager.refresh(null)
+    await manager.endSession()
+    await manager.adopt(tokens(7))
+    reject(new ApiError({ status: 401, code: 'UNAUTHORIZED', message: 'revoked' }))
+    assert.equal(await pending, null)
+    assert.equal(manager.getState().status, 'signedIn')
+    assert.equal(manager.getAccessToken(), 'access-7')
+    assert.equal(storage.value?.refreshToken, 'refresh-7')
+  })
+
   it('a failing cleanup hook does not keep the user signed in', async () => {
     const manager = new SessionManager({
       storage: new MemoryStorage(stored(1)),

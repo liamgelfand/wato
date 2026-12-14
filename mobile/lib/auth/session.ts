@@ -122,6 +122,9 @@ export class SessionManager implements TokenSource {
       await this.adopt(res)
       return res.accessToken
     } catch (e) {
+      // The session ended or was replaced while this refresh was in flight: its outcome is irrelevant,
+      // and wiping here would sign out whoever signed in since.
+      if (epoch !== this.epoch) return null
       // Rejected (expired, revoked, or reuse detected): the session is over. Anything else is transient.
       if (isApiError(e) && e.status >= 400 && e.status < 500 && e.status !== 429 && e.status !== 408) {
         await this.wipe()
