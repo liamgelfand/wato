@@ -58,6 +58,7 @@ values. Names and safe placeholders only; there is deliberately no `.env.example
 | `EMAIL_PROVIDER` | no | `console` (dev only, rejected in production) or `resend` | `console` |
 | `RESEND_API_KEY`, `EMAIL_FROM` | with `resend` | Resend API key and sender | `re_xxx`, `Wato <no-reply@example.com>` |
 | `MEDIA_PROVIDER` | no | `fake` (in-memory Stream + R2, dev/test only, rejected in production) or `cloudflare` | `fake` |
+| `REPORT_HIDE_THRESHOLD` | no | Distinct open reporters after which a dare or clip is hidden automatically (1 to 50) | `3` |
 | `CLIP_MAX_SECONDS` | no | Longest clip, 30 to 60. Enforced by Stream at upload and re-checked from the webhook duration | `60` |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_STREAM_API_TOKEN`, `STREAM_CUSTOMER_CODE` | with `cloudflare` | Stream account, API token (Stream edit) and `customer-<code>` subdomain | account id, token, code |
 | `STREAM_SIGNING_KEY_ID`, `STREAM_SIGNING_KEY_JWK` | with `cloudflare` | Stream signing key id and its private JWK (base64 of the JSON); playback URLs are signed locally and expire after 1 hour | key id, base64 JWK |
@@ -96,8 +97,8 @@ and Resend is exercised with a mocked `fetch`. CI (the `Workspaces` job) runs bo
 - **Request ids**: every response carries `x-request-id` (a well-formed incoming one is reused). Logs carry it as `reqId`.
 - **Validation**: params, query, body and response of every route are parsed with zod schemas from `@wato/contracts`
   (`apps/api/src/lib/router.ts`). A response that violates its schema is a 500, not silently sent.
-- **Auth level is mandatory** on every route definition: `public`, `user` (valid access token) or `adult`
-  (also requires an 18+ confirmation). The access token is re-checked against the database on every request
+- **Auth level is mandatory** on every route definition: `public`, `user` (valid access token), `adult`
+  (also requires an 18+ confirmation), `moderator` (role MODERATOR or ADMIN) or `admin` (role ADMIN). Banned accounts get `403 ACCOUNT_BANNED`. The access token is re-checked against the database on every request
   (user not deleted, session not revoked).
 - **Pagination**: `?limit=` (1 to 50, default 20, hard maximum 50) and `?cursor=` (opaque); responses are
   `{ items, nextCursor }`. `/friends/search` is a bounded prefix search without a cursor.
@@ -180,6 +181,27 @@ Generated from the route registry (`app.routeTable`); a unit test fails if a rou
 | `POST /attempts/:id/dispute` | adult | Dare-giver disputes a group-dare clip (hides it from feeds; the completer can appeal in a later step) | 200 | attempt-decide-user: 200/3600s per user |
 | `DELETE /attempts/:id` | adult | Delete your own attempt and its video | 204 | - |
 | `GET /feed` | adult | Posted clips from friends and your groups, newest first (block-aware, cursor paginated) | 200 | feed-user: 240/60s per user |
+| `POST /reports` | adult | Report a user, dare or clip (one report per target per person; may auto-hide at the threshold) | 201 | report-user-hour: 20/3600s per user; report-user-day: 60/86400s per user; report-ip-hour: 100/3600s per ip |
+| `GET /mutes` | adult | Users you have muted | 200 | - |
+| `POST /mutes` | adult | Mute a user: their clips and dares disappear from your feed and inbox (they are not told). Idempotent | 201 | mute-user: 60/3600s per user |
+| `DELETE /mutes/:userId` | adult | Unmute a user (idempotent) | 204 | - |
+| `GET /safety/status` | adult | Your strikes, active suspension and ban state (the ids you need to appeal) | 200 | - |
+| `POST /attempts/:id/appeal` | adult | Appeal a disputed clip (completer only, once). A moderator decides | 201 | appeal-user: 10/86400s per user |
+| `POST /appeals` | adult | Appeal a strike (a takedown or suspension that came with it is reviewed again) | 201 | appeal-user: 10/86400s per user |
+| `GET /appeals` | adult | Your appeals and their outcomes | 200 | - |
+| `GET /jury/cases` | adult | Clips you were randomly selected to judge (open, not yet voted) | 200 | jury-read-user: 120/60s per user |
+| `GET /jury/cases/:id` | adult | One case you are a juror on | 200 | jury-read-user: 120/60s per user |
+| `POST /jury/cases/:id/vote` | adult | Cast your one blind vote. Rejections need a reason code. Nothing is revealed until the case closes | 204 | jury-vote-user: 60/3600s per user |
+| `GET /moderation/reports` | moderator | Moderation queue: reports newest first; filter to HIGH priority (consent, sexual) to work them first | 200 | moderation-user: 1200/3600s per user |
+| `POST /moderation/reports/:id/resolve` | moderator | Resolve a report and every other open report on the same target (dismiss, hide, remove and strike, or strike the user) | 200 | moderation-user: 1200/3600s per user |
+| `POST /moderation/takedowns` | moderator | Take down a dare or clip immediately (consent requests, urgent reports), optionally with a strike | 200 | moderation-user: 1200/3600s per user |
+| `POST /moderation/restorations` | moderator | Restore a hidden dare or clip | 204 | moderation-user: 1200/3600s per user |
+| `GET /moderation/appeals` | moderator | Appeals awaiting a decision | 200 | moderation-user: 1200/3600s per user |
+| `POST /moderation/appeals/:id/resolve` | moderator | Decide an appeal: uphold the original decision or overturn it (clip confirmed, or strike revoked and content restored) | 204 | moderation-user: 1200/3600s per user |
+| `POST /moderation/jury-cases` | moderator | Open a blind jury case for a posted clip (public challenges). Draws jurors who are not participants or their friends | 201 | moderation-user: 1200/3600s per user |
+| `POST /moderation/users/:id/ban` | admin | Ban an account (admins only): sessions are revoked and the user disappears from every read path | 204 | moderation-user: 1200/3600s per user |
+| `POST /moderation/users/:id/unban` | admin | Lift a ban and any suspension (admins only) | 204 | moderation-user: 1200/3600s per user |
+| `GET /moderation/audit-log` | admin | Append-only log of moderation and enforcement actions (admins only) | 200 | moderation-user: 1200/3600s per user |
 | `POST /webhooks/stream` | public | Cloudflare Stream webhook (HMAC signature verified; replays outside 5 minutes rejected) | 204 | webhook-stream-ip: 600/60s per ip |
 | `GET /health` | public | Liveness | 200 | global per-IP |
 
@@ -286,6 +308,48 @@ presigning, no SDK) are the real ones. The Cloudflare implementations are unit t
 exercised against live Cloudflare** in CI; verify them in a staging account before launch. With the fake provider locally, finish a
 clip by sending a correctly signed webhook yourself (see `signWebhook` in `src/services/media/webhook.ts`).
 
+## Safety (step 6)
+
+Reports, moderation, takedown, mutes, appeals, a blind jury, voter reputation and pre-post screening. Schema in migration
+`prisma/migrations/20261215000000_v2_safety` (additive: new enums/tables `SafetyReport`, `Mute`, `Strike`, `Appeal`, `AuditLog`,
+`JuryCase`, `JuryAssignment`, `VoterReputation`; nullable `hiddenAt` on `Dare` and `DareAttempt`; nullable `bannedAt` and
+`suspendedUntil` on `User`). The legacy `Report` model is untouched.
+
+- **Reports** (`POST /reports`): target `USER`, `DARE` or `CLIP` (for `CLIP`, `targetId` is the **attempt id**). Reasons: `HARASSMENT`,
+  `SEXUAL`, `DANGEROUS`, `ILLEGAL`, `HATE`, `SPAM`, `NON_CONSENT`, `IMPERSONATION`, `OTHER`. One report per reporter per target (`409
+  ALREADY_REPORTED`). Targets you cannot see are `404`; you cannot report yourself or your own content. Limits: 20/h and 60/day per user,
+  100/h per IP. At `REPORT_HIDE_THRESHOLD` distinct open reporters a dare or clip is hidden automatically (audited as `AUTO_HIDE`) until a
+  moderator decides; dismissing the reports restores it. Users are never auto-hidden.
+- **Moderation queue** (`moderator`): `GET /moderation/reports` is newest first with `priority` (`HIGH` for `NON_CONSENT` and `SEXUAL`; filter
+  `?priority=HIGH` to work consent takedowns first; target is under an hour), `targetReportCount` and `targetHidden`. Resolving a report
+  (`DISMISS`, `HIDE`, `REMOVE_AND_STRIKE`, `STRIKE_USER`) resolves every open report on the same target. `POST /moderation/takedowns` and
+  `/moderation/restorations` act directly. Moderators cannot act on themselves or on staff; admins can act on staff.
+- **Audit log**: every enforcement action (takedown, restore, auto-hide, strike, ban/unban, report and appeal decisions, jury open/close,
+  voting revoked) writes an append-only `AuditLog` row. `GET /moderation/audit-log` is admin only.
+- **Strikes**: a strike lasts 180 days. 1 active strike warns, 2 suspend for 7 days (a suspended user cannot create dares or attempts), 3 ban.
+  A ban revokes all sessions and removes the user from every read path. Admins can ban and unban directly.
+- **Appeals**: the completer can appeal a disputed clip once (`POST /attempts/:id/appeal`); any user can appeal a strike (`POST /appeals`,
+  ids from `GET /safety/status`). A moderator upholds or overturns: a clip becomes `CONFIRMED`; a revoked strike restores its content and
+  lifts a suspension it caused. Banned users cannot authenticate, so ban appeals go to the published support contact (out of band).
+- **Block and mute enforcement**: blocks (both directions) and bans are excluded in every read path: feed, dares list/detail, attempts by
+  id (including the dare-giver path, which previously bypassed blocks), friends, friend search, friend requests, group members and
+  profiles. Hidden dares and clips are excluded from feed, dare lists, dare/attempt lookups. Mutes are one way and soft: the muted user's
+  clips and dares leave your feed and dare inbox, but their profile and direct links still load, and they are never told. The matrix is
+  covered by `tests/integration/safety.test.ts`.
+- **Blind jury** (`/jury/*`, opened by a moderator with `POST /moderation/jury-cases`): 5 jurors are drawn at random from campus-verified
+  adults on the author's campus, excluding the author, the dare-giver, the dare's group members, friends of either, anyone blocked with
+  either, banned/suspended users and anyone whose voting rights were revoked. Quorum is 3 votes within 48 hours. Votes are blind (a
+  juror sees the clip and their own vote only; no tallies, no public votes or downvotes anywhere). Rejections need a reason code. The
+  weighted majority decides, ties verify; only that outcome can mark a clip `DISPUTED`, so one rejection never changes anything, and a jury
+  never claws back points. Below quorum the case ends `NO_QUORUM` with no effect. `closeDueJuryCases` (in `services/jury.ts`) closes expired
+  cases; it must be run by a scheduler.
+- **Voter reputation**: each closed case records whether each juror agreed with the outcome. Weight is the smoothed agreement rate (full
+  weight from 80%, floor 0.25, full weight for fewer than 5 cases); 10+ cases below 30% revokes voting rights.
+- **Screening hook** (`services/screening`): a `Screening` interface with `text` and `video` parts, behind `AppContext.screen`. The shipped
+  implementation is fake: a text blocklist (`BLOCK` refuses a dare with `422 CONTENT_BLOCKED`, `REVIEW` posts it and raises an automated
+  report) and a pass-through video moderation. Video moderation runs when a clip becomes ready: `BLOCK` rejects it, `REVIEW` or a provider error
+  posts it hidden and raises an automated report (fail closed). Replace `createScreening()` with a real provider to go live.
+
 ## Database changes
 
 Migration `prisma/migrations/20261213000000_v2_api_auth_groups` is additive: new enums and tables (`Campus`,
@@ -322,7 +386,11 @@ poster keys.
 
 ## Not done / follow-ups
 
-- **Dares/clips follow-ups**: reactions, comments, realtime, notifications (push on dare received) and jury/reports/appeals are later steps.
+- **Safety follow-ups**: public campus challenges do not exist yet, so jury cases are opened by moderators (the service is ready for the
+  challenge flow); no scheduler runs `closeDueJuryCases` or expires strikes; no real text/video moderation provider; no reporter-abuse
+  scoring (repeated dismissed reports); a lifted ban after an overturned third strike needs an admin unban; DMs and comments will need
+  report/block hooks when they ship.
+- **Dares/clips follow-ups**: reactions, comments, realtime and notifications (push on dare received) are later steps.
   Orphaned uploads (an abandoned Stream slot or poster) are only cleaned when an attempt is restarted or deleted; a sweeper job is needed.
   Capture-integrity fields (duplicate-file hashing, capture timestamps) and the per-campus weekly drop are not built. Points are not
   awarded yet. The spec's 10 to 30 second clip length is configurable down to 30 seconds (`CLIP_MAX_SECONDS`) but the minimum is not enforced.
