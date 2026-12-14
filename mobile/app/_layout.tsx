@@ -48,7 +48,6 @@ function AppShell() {
         <Stack.Screen name="groups/new" options={{ presentation: 'modal' }} />
         <Stack.Screen name="groups/join" options={{ presentation: 'modal' }} />
         <Stack.Screen name="groups/[id]" />
-        <Stack.Screen name="create" options={{ presentation: 'modal' }} />
         <Stack.Screen
           name="capture"
           options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom', gestureEnabled: false }}
@@ -58,15 +57,8 @@ function AppShell() {
           options={{ presentation: 'fullScreenModal', animation: 'fade_from_bottom' }}
         />
         <Stack.Screen name="gallery" options={{ animation: 'fade' }} />
-        <Stack.Screen name="challenge/[id]" />
-        <Stack.Screen name="attempt/[id]" />
-        <Stack.Screen name="messages/[threadId]" />
-        <Stack.Screen name="messages/new" />
-        <Stack.Screen name="profile/completed" />
-        <Stack.Screen name="profile/created" />
         <Stack.Screen name="profile/edit" />
         <Stack.Screen name="profile/settings" />
-        <Stack.Screen name="profile/notifications" />
       </Stack>
     </>
   )

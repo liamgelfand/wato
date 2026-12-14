@@ -84,6 +84,7 @@ export default function ProfileTab() {
       {!user.eduVerified ? (
         <Row icon="school-outline" label="Verify your campus" detail=".edu email" onPress={() => router.push('/edu-verify')} />
       ) : null}
+      <Row icon="settings-outline" label="Settings" onPress={() => router.push('/profile/settings')} />
       <Divider />
       <Row icon="log-out-outline" label="Log out" onPress={logOut} />
       <View style={{ height: TAB_BAR_HEIGHT }} />

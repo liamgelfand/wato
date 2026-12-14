@@ -69,6 +69,15 @@ export function createAuthService({ api, session, deviceName }: Deps) {
       return me
     },
 
+    /**
+     * Permanently deletes the account (needs the emailed code, and the password if the account has one),
+     * then ends the session locally so the route gate returns to onboarding.
+     */
+    async deleteAccount(code: string, password?: string) {
+      await api.users.deleteAccount({ code, ...(password ? { password } : {}) })
+      await session.endSession()
+    },
+
     signOut: () => session.signOut(),
   }
 }

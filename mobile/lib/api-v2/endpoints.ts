@@ -79,6 +79,8 @@ export function createEndpoints(api: ApiClient) {
     users: {
       me: () => api.get('/users/me', { schema: selfProfileSchema }),
       updateMe: (body: UpdateProfileRequest) => api.patch('/users/me', { body, schema: selfProfileSchema }),
+      requestDeleteCode: () => api.post('/users/me/delete-code', { schema: acceptedResponseSchema }),
+      deleteAccount: (body: { code: string; password?: string }) => api.delete('/users/me', { body }),
       confirmAge: (dateOfBirth: string) => api.post('/users/me/age', { body: { dateOfBirth } }),
       usernameAvailable: (username: string, signal?: AbortSignal) =>
         api.get('/users/username-available', {

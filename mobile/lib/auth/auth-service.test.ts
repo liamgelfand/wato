@@ -90,4 +90,34 @@ describe('auth service', () => {
     const state = session.getState()
     assert.equal(state.status === 'signedIn' && state.user.ageConfirmed, true)
   })
+
+  it('deleting the account calls the API, then ends the session and wipes storage', async () => {
+    const { f, session, storage, service } = setup(json(200, tokens(1)), json(204, undefined))
+    await service.login('ada@example.edu', 'a-valid-pass-1')
+    assert.ok(storage.value)
+    await service.deleteAccount('123456', 'a-valid-pass-1')
+    const del = f.calls[1]
+    assert.equal(del.method, 'DELETE')
+    assert.equal(del.url, 'https://api.test/users/me')
+    assert.deepEqual(del.body, { code: '123456', password: 'a-valid-pass-1' })
+    assert.equal(f.calls.length, 2, 'no logout call: the server session is already gone')
+    assert.equal(session.getState().status, 'signedOut')
+    assert.equal(session.getAccessToken(), null)
+    assert.equal(storage.value, null)
+  })
+
+  it('keeps the session if deletion is rejected', async () => {
+    const { session, storage, service } = setup(json(200, tokens(1)), json(400, errorBody('INVALID_CODE')))
+    await service.login('ada@example.edu', 'a-valid-pass-1')
+    await assert.rejects(service.deleteAccount('000000', 'a-valid-pass-1'), { code: 'INVALID_CODE' })
+    assert.equal(session.getState().status, 'signedIn')
+    assert.ok(storage.value)
+  })
+
+  it('omits the password for social-only accounts', async () => {
+    const { f, service } = setup(json(200, tokens(1)), json(204, undefined))
+    await service.login('ada@example.edu', 'a-valid-pass-1')
+    await service.deleteAccount('123456')
+    assert.deepEqual(f.calls[1].body, { code: '123456' })
+  })
 })

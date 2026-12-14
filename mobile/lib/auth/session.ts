@@ -35,6 +35,8 @@ type Options = {
   refreshCall: (refreshToken: string) => Promise<TokenResponse>
   /** Best-effort POST /auth/logout with the current access token. */
   logoutCall?: () => Promise<void>
+  /** Runs whenever the session ends locally (sign-out, deletion, rejected refresh): e.g. drop a push token. */
+  onSessionEnded?: () => Promise<void> | void
 }
 
 /**
@@ -50,6 +52,8 @@ export class SessionManager implements TokenSource {
   private accessToken: string | null = null
   private refreshToken: string | null = null
   private inflight: Promise<string | null> | null = null
+  /** Bumped when the session ends so an in-flight refresh cannot resurrect it. */
+  private epoch = 0
   private listeners = new Set<() => void>()
 
   constructor(private readonly opts: Options) {}
@@ -111,8 +115,10 @@ export class SessionManager implements TokenSource {
       await this.wipe()
       return null
     }
+    const epoch = this.epoch
     try {
       const res = await this.opts.refreshCall(token)
+      if (epoch !== this.epoch) return null
       await this.adopt(res)
       return res.accessToken
     } catch (e) {
@@ -136,13 +142,27 @@ export class SessionManager implements TokenSource {
     await this.wipe()
   }
 
+  /**
+   * End the session locally without telling the server (it is already gone, e.g. after account deletion):
+   * clears secure storage and memory, runs the cleanup hook, and signs out so the route gate takes over.
+   */
+  async endSession() {
+    await this.wipe()
+  }
+
   private async wipe() {
+    this.epoch++
     this.accessToken = null
     this.refreshToken = null
     try {
       await this.opts.storage.clear()
     } catch {
       // Nothing more to do; in-memory state is already cleared.
+    }
+    try {
+      await this.opts.onSessionEnded?.()
+    } catch {
+      // Cleanup is best effort.
     }
     this.set({ status: 'signedOut', user: null })
   }

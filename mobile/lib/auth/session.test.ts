@@ -26,6 +26,59 @@ function setup(opts: { initial?: ReturnType<typeof stored> | null; refresh?: (t:
   return { storage, manager, used }
 }
 
+describe('ending a session locally', () => {
+  it('endSession clears secure storage and memory, runs the cleanup hook and signs out, without calling the server', async () => {
+    const storage = new MemoryStorage(stored(1))
+    const calls: string[] = []
+    const manager = new SessionManager({
+      storage,
+      refreshCall: async () => tokens(2),
+      logoutCall: async () => void calls.push('logout'),
+      onSessionEnded: async () => void calls.push('cleanup'),
+    })
+    await manager.bootstrap()
+    await manager.adopt(tokens(3))
+    await manager.endSession()
+    assert.deepEqual(calls, ['cleanup'])
+    assert.equal(storage.value, null)
+    assert.equal(manager.getAccessToken(), null)
+    assert.equal(manager.getState().status, 'signedOut')
+  })
+
+  it('an in-flight refresh cannot resurrect a session that ended meanwhile', async () => {
+    const storage = new MemoryStorage(stored(1))
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const manager = new SessionManager({
+      storage,
+      refreshCall: async () => {
+        await gate
+        return tokens(2)
+      },
+    })
+    await manager.bootstrap()
+    const pending = manager.refresh(null)
+    await manager.endSession()
+    release()
+    assert.equal(await pending, null)
+    assert.equal(manager.getState().status, 'signedOut')
+    assert.equal(storage.value, null)
+  })
+
+  it('a failing cleanup hook does not keep the user signed in', async () => {
+    const manager = new SessionManager({
+      storage: new MemoryStorage(stored(1)),
+      refreshCall: async () => tokens(2),
+      onSessionEnded: async () => {
+        throw new Error('push service down')
+      },
+    })
+    await manager.bootstrap()
+    await manager.endSession()
+    assert.equal(manager.getState().status, 'signedOut')
+  })
+})
+
 describe('session manager', () => {
   it('is signed out when nothing is stored, signed in (offline) when a session is', async () => {
     const a = setup({ initial: null })
