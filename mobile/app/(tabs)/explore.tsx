@@ -39,7 +39,7 @@ function toChallengeItem(c: {
     id: c.id,
     title: c.title,
     description: c.description,
-    category: c.category,
+    category: c.category as ChallengeItem['category'],
     points: c.points,
     difficulty: c.difficulty,
     creator: c.creator,

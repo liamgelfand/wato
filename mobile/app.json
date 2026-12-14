@@ -8,7 +8,7 @@
     "scheme": "wato",
     "splash": {
       "resizeMode": "contain",
-      "backgroundColor": "#6366f1"
+      "backgroundColor": "#0C0B0A"
     },
     "ios": {
       "supportsTablet": true,
@@ -28,6 +28,14 @@
           "photosPermission": "Allow Wato to access your photos for challenge proof and profile pictures.",
           "cameraPermission": "Allow Wato to use your camera for challenge proof and profile pictures.",
           "microphonePermission": "Allow Wato to record video with audio for challenge proof."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Wato to use your camera to film dares.",
+          "microphonePermission": "Allow Wato to record sound with your dares.",
+          "recordAudioAndroid": true
         }
       ],
       "expo-video"

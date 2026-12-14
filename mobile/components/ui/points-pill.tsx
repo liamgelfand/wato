@@ -1,65 +1,71 @@
-import { StyleSheet, Text, View, type ViewStyle } from 'react-native'
-import { colors, radius, typography } from '../../constants/theme'
+import { useEffect, useRef } from 'react'
+import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring } from 'react-native-reanimated'
+import { useTheme } from '../../theme/use-theme'
+import { radii } from '../../theme/layout'
+import { springs } from '../../theme/motion'
+import { Text } from './text'
 
 type PointsPillProps = {
   points: number
   size?: 'sm' | 'md'
+  /** `dark` is for sitting on top of video. */
   variant?: 'default' | 'dark'
-  style?: ViewStyle
+  style?: StyleProp<ViewStyle>
 }
 
 export function PointsPill({ points, size = 'sm', variant = 'default', style }: PointsPillProps) {
-  const isDark = variant === 'dark'
+  const { colors } = useTheme()
+  const reduced = useReducedMotion()
+  const bump = useSharedValue(1)
+  const previous = useRef(points)
+
+  // Bump when points change so earning feels like something.
+  useEffect(() => {
+    if (previous.current !== points && !reduced) {
+      bump.value = withSequence(withSpring(1.14, springs.bouncy), withSpring(1, springs.snappy))
+    }
+    previous.current = points
+  }, [points, reduced, bump])
+
+  const animated = useAnimatedStyle(() => ({ transform: [{ scale: bump.value }] }))
+  const onVideo = variant === 'dark'
+
   return (
-    <View
+    <Animated.View
+      accessible
+      accessibilityLabel={`${points} points`}
       style={[
         styles.pill,
-        size === 'md' && styles.pillMd,
-        isDark && styles.pillDark,
+        size === 'md' && styles.md,
+        {
+          backgroundColor: onVideo ? 'rgba(0,0,0,0.45)' : colors.accentSubtle,
+          borderColor: onVideo ? 'rgba(255,255,255,0.28)' : 'transparent',
+        },
         style,
+        animated,
       ]}
     >
-      <Text
-        style={[
-          styles.text,
-          size === 'md' && styles.textMd,
-          isDark && styles.textDark,
-        ]}
-      >
-        {points} pts
+      <Text variant="stat" tone={onVideo ? 'onVideo' : 'accentText'} style={size === 'md' ? styles.mdText : styles.smText}>
+        {points.toLocaleString()}
+        <Text variant="overline" tone={onVideo ? 'onVideoMuted' : 'accentText'} style={styles.unit}>
+          {' '}pts
+        </Text>
       </Text>
-    </View>
+    </Animated.View>
   )
 }
 
 const styles = StyleSheet.create({
   pill: {
-    backgroundColor: `${colors.primary}18`,
-    borderRadius: radius.full,
+    alignSelf: 'flex-start',
+    borderRadius: radii.full,
+    borderWidth: 1,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: `${colors.primary}40`,
   },
-  pillMd: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  pillDark: {
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    borderColor: 'rgba(255,255,255,0.35)',
-  },
-  text: {
-    ...typography.caption,
-    color: colors.primary,
-    fontWeight: '700',
-    fontSize: 12,
-    letterSpacing: 0.2,
-  },
-  textMd: {
-    fontSize: 13,
-  },
-  textDark: {
-    color: '#fff',
-  },
+  md: { paddingHorizontal: 14, paddingVertical: 7 },
+  smText: { fontSize: 13 },
+  mdText: { fontSize: 17, lineHeight: 21 },
+  unit: { fontSize: 10, letterSpacing: 0.6 },
 })
