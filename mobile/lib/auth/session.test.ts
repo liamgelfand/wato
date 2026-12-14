@@ -174,6 +174,32 @@ describe('refresh edge cases', () => {
     assert.equal(storage.value?.refreshToken, 'refresh-9')
   })
 
+  it('updateUser queued behind a rotation stores the rotated refresh token, not the consumed one', async () => {
+    const storage = new MemoryStorage(stored(1))
+    const realSave = storage.save.bind(storage)
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    let first = true
+    storage.save = async (s) => {
+      if (first) {
+        first = false
+        await gate
+      }
+      await realSave(s)
+    }
+    const manager = new SessionManager({ storage, refreshCall: async () => tokens(2) })
+    await manager.bootstrap()
+    const rotation = manager.refresh(null)
+    await new Promise((r) => setImmediate(r)) // rotation's save is pending
+    const update = manager.updateUser({ ...testUser, bio: 'new bio' })
+    release()
+    await Promise.all([rotation, update])
+    assert.equal(storage.value?.refreshToken, 'refresh-2')
+    assert.equal(storage.value?.user.bio, 'new bio')
+    const state = manager.getState()
+    assert.equal(state.status === 'signedIn' && state.user.bio, 'new bio')
+  })
+
   it('a slow storage save cannot land after sign-out and leave a refresh token behind', async () => {
     const storage = new MemoryStorage(stored(1))
     const realSave = storage.save.bind(storage)

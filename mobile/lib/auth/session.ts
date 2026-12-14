@@ -100,22 +100,26 @@ export class SessionManager implements TokenSource {
    */
   private async install(tokens: TokenResponse, epoch: number): Promise<boolean> {
     await this.write(async () => {
-      if (epoch === this.epoch) await this.opts.storage.save({ refreshToken: tokens.refreshToken, user: tokens.user })
+      if (epoch !== this.epoch) return
+      await this.opts.storage.save({ refreshToken: tokens.refreshToken, user: tokens.user })
+      // Same queue slot as the save, so every later queued write sees the token that is actually stored.
+      this.refreshToken = tokens.refreshToken
     })
     if (epoch !== this.epoch) return false
     this.accessToken = tokens.accessToken
-    this.refreshToken = tokens.refreshToken
     this.set({ status: 'signedIn', user: tokens.user })
     return true
   }
 
   /** Update the cached profile after an edit, age confirmation, or edu verification. */
   async updateUser(user: SelfProfile) {
-    if (this.state.status !== 'signedIn' || !this.refreshToken) return
+    if (this.state.status !== 'signedIn') return
     const epoch = this.epoch
-    const refreshToken = this.refreshToken
     await this.write(async () => {
-      if (epoch === this.epoch) await this.opts.storage.save({ refreshToken, user })
+      // Read the token here, not at call time: a rotation queued ahead of us may have replaced it, and
+      // writing the old one back would leave a consumed refresh token in the keychain.
+      if (epoch !== this.epoch || !this.refreshToken) return
+      await this.opts.storage.save({ refreshToken: this.refreshToken, user })
     })
     if (epoch === this.epoch) this.set({ status: 'signedIn', user })
   }
