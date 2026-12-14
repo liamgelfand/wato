@@ -140,6 +140,13 @@ model User {
   juryAssignments    JuryAssignment[]
   voterReputation    VoterReputation?
 
+  // v2 social: reactions, comments and direct messages
+  clipReactions  ClipReaction[]
+  clipComments   ClipComment[]
+  dmThreadsA     DmThread[]      @relation("DmThreadA")
+  dmThreadsB     DmThread[]      @relation("DmThreadB")
+  directMessages DirectMessage[]
+
   // Relations
   challenges            Challenge[]
   attempts              Attempt[]
@@ -814,13 +821,15 @@ model DareAttempt {
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
 
-  dare      Dare       @relation(fields: [dareId], references: [id], onDelete: Cascade)
-  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dare      Dare           @relation(fields: [dareId], references: [id], onDelete: Cascade)
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   clip      Clip?
   /// Set by a takedown or the automatic report threshold.
   hiddenAt  DateTime?
   appeals   Appeal[]
   juryCases JuryCase[]
+  reactions ClipReaction[]
+  comments  ClipComment[]
 
   @@unique([dareId, userId])
   @@index([userId])
@@ -858,6 +867,10 @@ enum SafetyTargetType {
   DARE
   /// targetId is the attempt id (the API never exposes clip ids).
   CLIP
+  /// ClipComment id.
+  COMMENT
+  /// DirectMessage id.
+  MESSAGE
 }
 
 enum SafetyReason {
@@ -1048,14 +1061,93 @@ enum HoldSource {
 /// One reason a dare or clip is hidden. `hiddenAt` on the content is set while any hold is active, so
 /// releasing one reason (e.g. an overturned strike) never restores content hidden for another.
 model ContentHold {
-  id           String           @id @default(cuid())
-  targetType   SafetyTargetType
-  targetId     String
-  source       HoldSource
-  strikeId     String?
-  createdAt    DateTime         @default(now())
-  releasedAt   DateTime?
+  id         String           @id @default(cuid())
+  targetType SafetyTargetType
+  targetId   String
+  source     HoldSource
+  strikeId   String?
+  createdAt  DateTime         @default(now())
+  releasedAt DateTime?
 
   @@index([targetType, targetId, releasedAt])
   @@index([strikeId])
+}
+
+// ---- v2 social: reactions, comments, direct messages ----
+
+enum ClipReactionType {
+  FIRE
+  DEAD
+  WOW
+  W
+}
+
+/// One reaction per user per clip; changing it replaces the row. Never a downvote.
+model ClipReaction {
+  id        String           @id @default(cuid())
+  attemptId String
+  userId    String
+  type      ClipReactionType
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  attempt DareAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, userId])
+  @@index([userId])
+}
+
+model ClipComment {
+  id        String    @id @default(cuid())
+  attemptId String
+  authorId  String
+  body      String    @db.VarChar(280)
+  /// Set by a takedown or the automatic report threshold (see ContentHold).
+  hiddenAt  DateTime?
+  /// Author (or clip owner) removed it. The text is kept for moderation of reports filed before the removal.
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  attempt DareAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  author  User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId, createdAt, id])
+  @@index([authorId])
+}
+
+/// A 1:1 conversation. userAId < userBId always, so a pair has exactly one thread.
+model DmThread {
+  id              String    @id @default(cuid())
+  userAId         String
+  userBId         String
+  lastMessageAt   DateTime  @default(now())
+  userALastReadAt DateTime?
+  userBLastReadAt DateTime?
+  createdAt       DateTime  @default(now())
+
+  userA    User            @relation("DmThreadA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB    User            @relation("DmThreadB", fields: [userBId], references: [id], onDelete: Cascade)
+  messages DirectMessage[]
+
+  @@unique([userAId, userBId])
+  @@index([userBId])
+  @@index([userAId, lastMessageAt])
+  @@index([userBId, lastMessageAt])
+}
+
+model DirectMessage {
+  id        String    @id @default(cuid())
+  threadId  String
+  senderId  String
+  body      String    @db.VarChar(1000)
+  /// Set by a takedown or the automatic report threshold (see ContentHold).
+  hiddenAt  DateTime?
+  createdAt DateTime  @default(now())
+
+  thread DmThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  sender User     @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([threadId, createdAt, id])
+  @@index([senderId])
 }
