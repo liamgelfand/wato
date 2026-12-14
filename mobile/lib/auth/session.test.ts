@@ -95,6 +95,124 @@ describe('ending a session locally', () => {
   })
 })
 
+describe('refresh edge cases', () => {
+  const fail = (status: number) => new ApiError({ status, code: status === 0 ? 'NETWORK_ERROR' : 'X', message: 'x' })
+  const deferred = () => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    return { gate, release }
+  }
+
+  it('a transient failure shared by concurrent callers rejects them all and keeps the session intact', async () => {
+    const storage = new MemoryStorage(stored(1))
+    let calls = 0
+    const manager = new SessionManager({
+      storage,
+      refreshCall: async () => {
+        calls++
+        throw fail(0)
+      },
+    })
+    await manager.bootstrap()
+    const results = await Promise.allSettled([manager.refresh(null), manager.refresh(null)])
+    assert.deepEqual(results.map((r) => r.status), ['rejected', 'rejected'])
+    assert.equal(calls, 1)
+    assert.equal(manager.getState().status, 'signedIn')
+    assert.equal(storage.value?.refreshToken, 'refresh-1')
+  })
+
+  it('408 is transient too', async () => {
+    const manager = new SessionManager({
+      storage: new MemoryStorage(stored(1)),
+      refreshCall: async () => {
+        throw fail(408)
+      },
+    })
+    await manager.bootstrap()
+    await assert.rejects(manager.refresh(null))
+    assert.equal(manager.getState().status, 'signedIn')
+  })
+
+  it('a refresh result arriving after sign-out is discarded and nothing is persisted', async () => {
+    const storage = new MemoryStorage(stored(1))
+    const { gate, release } = deferred()
+    const manager = new SessionManager({
+      storage,
+      refreshCall: async () => {
+        await gate
+        return tokens(2)
+      },
+      logoutCall: async () => {},
+    })
+    await manager.bootstrap()
+    await manager.adopt(tokens(1))
+    const pending = manager.refresh('access-1')
+    await manager.signOut()
+    release()
+    assert.equal(await pending, null)
+    assert.equal(manager.getState().status, 'signedOut')
+    assert.equal(manager.getAccessToken(), null)
+    assert.equal(storage.value, null)
+  })
+
+  it('a refresh result arriving after a new sign-in does not overwrite it', async () => {
+    const storage = new MemoryStorage(stored(1))
+    const { gate, release } = deferred()
+    const manager = new SessionManager({
+      storage,
+      refreshCall: async () => {
+        await gate
+        return tokens(2)
+      },
+    })
+    await manager.bootstrap()
+    const pending = manager.refresh(null)
+    await manager.adopt(tokens(9))
+    release()
+    assert.equal(await pending, null)
+    assert.equal(manager.getAccessToken(), 'access-9')
+    assert.equal(storage.value?.refreshToken, 'refresh-9')
+  })
+
+  it('a slow storage save cannot land after sign-out and leave a refresh token behind', async () => {
+    const storage = new MemoryStorage(stored(1))
+    const realSave = storage.save.bind(storage)
+    const { gate, release } = deferred()
+    storage.save = async (s) => {
+      await gate
+      await realSave(s)
+    }
+    const manager = new SessionManager({ storage, refreshCall: async () => tokens(2) })
+    await manager.bootstrap()
+    const pending = manager.refresh(null)
+    await new Promise((r) => setImmediate(r))
+    const ended = manager.endSession()
+    release()
+    await ended
+    assert.equal(await pending, null)
+    assert.equal(storage.value, null)
+    assert.equal(manager.getState().status, 'signedOut')
+  })
+
+  it('refresh after the session was replaced does not join the stale in-flight rotation', async () => {
+    const { gate, release } = deferred()
+    const manager = new SessionManager({
+      storage: new MemoryStorage(stored(1)),
+      refreshCall: async () => {
+        await gate
+        return tokens(2)
+      },
+    })
+    await manager.bootstrap()
+    const stale = manager.refresh(null)
+    await manager.endSession()
+    await manager.adopt(tokens(7))
+    release()
+    await stale
+    assert.equal(await manager.refresh('old-access'), 'access-7')
+  })
+})
+
 describe('session manager', () => {
   it('is signed out when nothing is stored, signed in (offline) when a session is', async () => {
     const a = setup({ initial: null })
