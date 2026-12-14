@@ -27,6 +27,26 @@ services:
       timeout: 5s
       retries: 10
 
+  # Throwaway database for apps/api integration tests (see docs/API-V2.md):
+  #   docker compose --profile test up db-test -d --wait
+  db-test:
+    profiles: ["test"]
+    image: postgres:16-alpine
+    container_name: wato-db-test
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: testpassword
+      POSTGRES_DB: wato_test
+    ports:
+      - "127.0.0.1:5442:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d wato_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
   app:
     profiles: ["prod"]
     build:

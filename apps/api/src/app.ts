@@ -1,20 +1,135 @@
+import { randomUUID } from 'node:crypto'
+import type { Writable } from 'node:stream'
 import Fastify, { type FastifyInstance } from 'fastify'
 import type { Env } from './config/env.js'
+import { createDb, type Db } from './lib/db.js'
+import { registerErrorHandling } from './lib/errors.js'
+import { createRateStore, RateLimiter, type RateStore } from './lib/rate-limit.js'
+import { Router, type AppContext, type RouteInfo } from './lib/router.js'
 import { securityPlugin } from './plugins/security.js'
+import { authRoutes } from './routes/auth.js'
+import { blockRoutes, friendRoutes } from './routes/friends.js'
+import { groupRoutes } from './routes/groups.js'
 import { healthRoutes } from './routes/health.js'
+import { userRoutes } from './routes/users.js'
+import { AccessTokens } from './services/access-token.js'
+import { createEmailSender, type EmailSender } from './services/email.js'
+import { JwksOidcVerifier, type OidcVerifier } from './services/oidc.js'
+import { Passwords } from './services/passwords.js'
 
-export async function buildApp(env: Env): Promise<FastifyInstance> {
+declare module 'fastify' {
+  interface FastifyInstance {
+    routeTable: RouteInfo[]
+  }
+}
+
+/** Everything with side effects can be replaced, which is how tests avoid the network. */
+export interface AppDeps {
+  db?: Db
+  email?: EmailSender
+  oidc?: OidcVerifier
+  rateStore?: RateStore
+  now?: () => Date
+  logStream?: Writable
+}
+
+const REQUEST_ID = /^[\w.-]{8,64}$/
+
+export async function buildApp(env: Env, deps: AppDeps = {}): Promise<FastifyInstance> {
   const app = Fastify({
+    trustProxy: env.TRUST_PROXY_HOPS > 0 ? (_addr: string, hop: number) => hop < env.TRUST_PROXY_HOPS : false,
+    bodyLimit: 100 * 1024,
+    genReqId: (req) => {
+      const incoming = req.headers['x-request-id']
+      return typeof incoming === 'string' && REQUEST_ID.test(incoming) ? incoming : randomUUID()
+    },
     logger: {
       level: env.LOG_LEVEL,
-      ...(env.NODE_ENV === 'development' && {
-        transport: { target: 'pino-pretty' },
-      }),
+      // Defence in depth: handlers never log bodies, but if one ever does, secrets stay out.
+      redact: {
+        paths: [
+          'req.headers.authorization',
+          'req.headers.cookie',
+          'password',
+          'newPassword',
+          'refreshToken',
+          'accessToken',
+          'idToken',
+          'token',
+          'code',
+          'nonce',
+          'email',
+          '*.password',
+          '*.newPassword',
+          '*.refreshToken',
+          '*.accessToken',
+          '*.idToken',
+          '*.token',
+          '*.code',
+          '*.nonce',
+          '*.email',
+        ],
+        censor: '[redacted]',
+      },
+      serializers: {
+        // Path only: query strings are dropped from logs.
+        req: (req) => ({ method: req.method, url: String(req.url).split('?')[0], remoteAddress: req.ip }),
+      },
+      ...(deps.logStream
+        ? { stream: deps.logStream }
+        : env.NODE_ENV === 'development' && { transport: { target: 'pino-pretty' } }),
     },
   })
 
-  await app.register(securityPlugin, { env })
+  // Tolerate empty bodies on JSON POSTs (e.g. logout) while still rejecting malformed JSON.
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
+    if (body === '') return done(null, undefined)
+    try {
+      done(null, JSON.parse(body as string))
+    } catch {
+      done(Object.assign(new Error('Malformed JSON'), { statusCode: 400 }), undefined)
+    }
+  })
+
+  app.addHook('onRequest', async (req, reply) => {
+    void reply.header('x-request-id', req.id)
+  })
+  app.addHook('onSend', async (_req, reply) => {
+    void reply.header('cache-control', 'no-store')
+  })
+  registerErrorHandling(app)
+
+  const ownedDb = deps.db ? null : createDb(env.DATABASE_URL)
+  const db = deps.db ?? (ownedDb as NonNullable<typeof ownedDb>).prisma
+  const redisStore = deps.rateStore ? { store: deps.rateStore } : createRateStore(env.REDIS_URL)
+  const limiter = new RateLimiter(redisStore.store, (err) => app.log.error({ err }, 'rate limit store failed; using in-memory fallback'))
+
+  const ctx: AppContext = {
+    env,
+    db,
+    limiter,
+    email: deps.email ?? createEmailSender(env),
+    oidc: deps.oidc ?? new JwksOidcVerifier(env),
+    tokens: new AccessTokens(env),
+    passwords: new Passwords(env.BCRYPT_COST),
+    now: deps.now ?? (() => new Date()),
+  }
+
+  await app.register(securityPlugin, { env, redis: 'redis' in redisStore ? redisStore.redis : undefined })
   await app.register(healthRoutes)
+
+  const router = new Router(app, ctx)
+  authRoutes(router)
+  userRoutes(router)
+  friendRoutes(router)
+  blockRoutes(router)
+  groupRoutes(router)
+  app.decorate('routeTable', router.table)
+
+  app.addHook('onClose', async () => {
+    await limiter.close()
+    await ownedDb?.close()
+  })
 
   return app
 }

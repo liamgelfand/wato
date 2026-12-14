@@ -1,3 +1,6 @@
 export * from './auth.js'
+export * from './common.js'
+export * from './friend.js'
+export * from './group.js'
 export * from './health.js'
 export * from './user.js'
