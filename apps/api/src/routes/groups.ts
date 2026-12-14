@@ -269,7 +269,7 @@ export function groupRoutes(r: Router) {
       await requireMembership(ctx.db, params.id, user.id)
       const blocked = await blockedUserIds(ctx.db, user.id)
       const rows = await ctx.db.groupMember.findMany({
-        where: { groupId: params.id, status: 'ACTIVE', userId: { notIn: blocked }, user: { deletedAt: null } },
+        where: { groupId: params.id, status: 'ACTIVE', userId: { notIn: blocked }, user: { deletedAt: null, bannedAt: null } },
         select: { id: true, role: true, joinedAt: true, user: { select: publicUserSelect } },
         orderBy: [{ joinedAt: 'asc' }, { id: 'asc' }],
         ...pageArgs(query),

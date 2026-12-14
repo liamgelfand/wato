@@ -12,9 +12,11 @@ import { AppError, badRequest, conflict, notFound } from '../lib/errors.js'
 import { keysetAfter, toKeysetPage } from '../lib/pagination.js'
 import type { Router } from '../lib/router.js'
 import { evaluateDarePolicy } from '../services/dare-policy.js'
+import { assertNotSuspended } from '../services/moderation.js'
+import { raiseSystemReport } from '../services/reports.js'
 import { findTemplate, listTemplates } from '../services/dare-templates.js'
 import { assertCanRespond, dareSelect, isActiveMember, loadVisibleDare, toDare } from '../services/dares.js'
-import { areFriends, blockedUserIds, isBlockedEitherWay } from '../services/social.js'
+import { areFriends, blockedUserIds, isBlockedEitherWay, mutedUserIds } from '../services/social.js'
 
 const HOUR_MS = 3_600_000
 
@@ -44,6 +46,7 @@ export function dareRoutes(r: Router) {
     response: dareSchema,
     status: 201,
     async handler({ ctx, user, body, limit }) {
+      assertNotSuspended(user, ctx.now())
       const { target } = body
       const content =
         'templateId' in body
@@ -60,13 +63,19 @@ export function dareRoutes(r: Router) {
         )
       }
 
+      const screen = await ctx.screen.text.screenText({ kind: 'dare', text: `${content.title}
+${content.description}` })
+      if (screen.verdict === 'BLOCK') {
+        throw new AppError(422, 'CONTENT_BLOCKED', 'This text is not allowed. Please reword it.')
+      }
+
       if (target.type === 'USER') {
         // Strangers, non-friends, blocked and deleted users all look the same: 404.
         if (target.userId === user.id) throw badRequest('INVALID_TARGET', 'You cannot dare yourself')
         const [friends, blocked, exists] = await Promise.all([
           areFriends(ctx.db, user.id, target.userId),
           isBlockedEitherWay(ctx.db, user.id, target.userId),
-          ctx.db.user.count({ where: { id: target.userId, deletedAt: null } }),
+          ctx.db.user.count({ where: { id: target.userId, deletedAt: null, bannedAt: null } }),
         ])
         if (!friends || blocked || !exists) throw notFound()
         await limit({ name: 'dare-create-target', max: 5, windowSec: 3600 }, `${user.id}:${target.userId}`)
@@ -88,6 +97,10 @@ export function dareRoutes(r: Router) {
         },
         select: dareSelect(user.id),
       })
+      // Screening says "look at this": it is posted, and held for a human via the report queue.
+      if (screen.verdict === 'REVIEW') {
+        await raiseSystemReport(ctx, { targetType: 'DARE', targetId: dare.id, ownerId: user.id, reason: 'OTHER', labels: screen.labels })
+      }
       return toDare(dare, user.id, now)
     },
   })
@@ -102,12 +115,13 @@ export function dareRoutes(r: Router) {
     async handler({ ctx, user, query }) {
       const now = ctx.now()
       const blocked = await blockedUserIds(ctx.db, user.id)
+      const muted = await mutedUserIds(ctx.db, user.id)
       const and: Prisma.DareWhereInput[] = []
       if (query.role === 'sent') {
         and.push({ giverId: user.id }, { OR: [{ targetUserId: null }, { targetUserId: { notIn: blocked } }] })
       } else {
         and.push(
-          { giverId: { notIn: [user.id, ...blocked] } },
+          { giverId: { notIn: [user.id, ...blocked, ...muted] } },
           {
             OR: [
               { targetUserId: user.id },
@@ -121,7 +135,7 @@ export function dareRoutes(r: Router) {
         if (query.role === 'received') and.push({ responses: { none: { userId: user.id, response: 'DECLINED' } } })
       }
       const rows = await ctx.db.dare.findMany({
-        where: { AND: [...and, keysetAfter('createdAt', query.cursor)], giver: { deletedAt: null } },
+        where: { AND: [...and, keysetAfter('createdAt', query.cursor)], hiddenAt: null, giver: { deletedAt: null, bannedAt: null } },
         select: dareSelect(user.id),
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: query.limit + 1,

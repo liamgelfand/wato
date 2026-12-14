@@ -4,7 +4,7 @@ import type { Db } from '../lib/db.js'
 import { conflict, notFound } from '../lib/errors.js'
 import type { AppContext, AuthUser } from '../lib/router.js'
 import { publicUserSelect, toPublicUser } from './profile.js'
-import { blockedUserIds } from './social.js'
+import { blockedUserIds, mutedUserIds } from './social.js'
 
 export const PLAYBACK_TTL_MS = 60 * 60 * 1000
 
@@ -75,9 +75,10 @@ export async function loadVisibleDare(ctx: AppContext, user: AuthUser, id: strin
     where: {
       id,
       AND: [dareAudience(user.id)],
+      hiddenAt: null,
       giverId: { notIn: blocked },
       OR: [{ targetUserId: null }, { targetUserId: { notIn: blocked } }],
-      giver: { deletedAt: null },
+      giver: { deletedAt: null, bannedAt: null },
     },
     select: dareSelect(user.id),
   })
@@ -152,6 +153,8 @@ const POSTED_STATUSES = ['PENDING_CONFIRMATION', 'CONFIRMED'] as const
 export interface AudienceScope {
   scope: 'all' | 'friends' | 'groups'
   groupId?: string
+  /** Direct lookups by id keep muted authors reachable; lists (feed) leave this unset. */
+  ignoreMutes?: boolean
 }
 
 /**
@@ -160,9 +163,10 @@ export interface AudienceScope {
  * - groups: attempts on group dares in groups the viewer is an active member of
  * - all: both, plus attempts on dares the viewer gave
  */
-export async function postedAttemptsWhere(db: Db, viewerId: string, { scope, groupId }: AudienceScope): Promise<Prisma.DareAttemptWhereInput> {
-  const [blocked, groupIds, friendships] = await Promise.all([
+export async function postedAttemptsWhere(db: Db, viewerId: string, { scope, groupId, ignoreMutes }: AudienceScope): Promise<Prisma.DareAttemptWhereInput> {
+  const [blockedOnly, muted, groupIds, friendships] = await Promise.all([
     blockedUserIds(db, viewerId),
+    ignoreMutes ? Promise.resolve([]) : mutedUserIds(db, viewerId),
     activeGroupIds(db, viewerId),
     scope === 'groups'
       ? Promise.resolve([])
@@ -171,6 +175,7 @@ export async function postedAttemptsWhere(db: Db, viewerId: string, { scope, gro
           select: { requesterId: true, addresseeId: true },
         }),
   ])
+  const blocked = [...blockedOnly, ...muted]
   const friendIds = friendships.map((f) => (f.requesterId === viewerId ? f.addresseeId : f.requesterId))
   const friendsClause: Prisma.DareAttemptWhereInput = { userId: { in: [viewerId, ...friendIds] }, dare: { groupId: null } }
   const groupsClause: Prisma.DareAttemptWhereInput = {
@@ -181,10 +186,11 @@ export async function postedAttemptsWhere(db: Db, viewerId: string, { scope, gro
   return {
     status: { in: [...POSTED_STATUSES] },
     postedAt: { not: null },
+    hiddenAt: null,
     clip: { is: { status: 'READY' } },
     userId: { notIn: blocked },
-    user: { deletedAt: null },
-    dare: { giverId: { notIn: blocked }, giver: { deletedAt: null } },
+    user: { deletedAt: null, bannedAt: null },
+    dare: { hiddenAt: null, giverId: { notIn: blocked }, giver: { deletedAt: null, bannedAt: null } },
     AND: [{ OR: audience }],
   }
 }

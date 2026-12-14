@@ -45,7 +45,7 @@ function toRequest(row: FriendshipWithUsers, me: string) {
 
 async function findUserByUsername(ctx: AppContext, username: string) {
   return ctx.db.user.findFirst({
-    where: { username: { equals: username, mode: 'insensitive' }, deletedAt: null },
+    where: { username: { equals: username, mode: 'insensitive' }, deletedAt: null, bannedAt: null },
     select: publicUserSelect,
   })
 }
@@ -66,8 +66,8 @@ export function friendRoutes(r: Router) {
           OR: [{ requesterId: user.id }, { addresseeId: user.id }],
           requesterId: { notIn: blocked },
           addresseeId: { notIn: blocked },
-          requester: { deletedAt: null },
-          addressee: { deletedAt: null },
+          requester: { deletedAt: null, bannedAt: null },
+          addressee: { deletedAt: null, bannedAt: null },
         },
         include: withUsers,
         orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
@@ -96,7 +96,7 @@ export function friendRoutes(r: Router) {
       const rows = await ctx.db.user.findMany({
         where: {
           username: { startsWith: q, mode: 'insensitive' },
-          deletedAt: null,
+          deletedAt: null, bannedAt: null,
           id: { notIn: [user.id, ...blocked] },
         },
         select: publicUserSelect,
@@ -125,8 +125,8 @@ export function friendRoutes(r: Router) {
         where: {
           status: 'PENDING',
           ...(incoming
-            ? { addresseeId: user.id, requesterId: { notIn: blocked }, requester: { deletedAt: null } }
-            : { requesterId: user.id, addresseeId: { notIn: blocked }, addressee: { deletedAt: null } }),
+            ? { addresseeId: user.id, requesterId: { notIn: blocked }, requester: { deletedAt: null, bannedAt: null } }
+            : { requesterId: user.id, addresseeId: { notIn: blocked }, addressee: { deletedAt: null, bannedAt: null } }),
         },
         include: withUsers,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -209,7 +209,7 @@ export function friendRoutes(r: Router) {
     async handler({ ctx, user, params }) {
       // Scoped to the addressee: a request that is not yours looks like it does not exist.
       const row = await ctx.db.friendship.findFirst({
-        where: { id: params.id, addresseeId: user.id, status: 'PENDING', requester: { deletedAt: null } },
+        where: { id: params.id, addresseeId: user.id, status: 'PENDING', requester: { deletedAt: null, bannedAt: null } },
         include: withUsers,
       })
       if (!row || (await isBlockedEitherWay(ctx.db, user.id, row.requesterId))) throw notFound('Request not found')

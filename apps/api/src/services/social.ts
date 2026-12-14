@@ -14,6 +14,12 @@ export async function blockedUserIds(db: Db, viewerId: string): Promise<string[]
   return [...new Set(rows.map((b) => (b.blockerId === viewerId ? b.blockedId : b.blockerId)))]
 }
 
+/** Ids the viewer muted. Mutes are one-way: they hide that user's content from the viewer's lists only. */
+export async function mutedUserIds(db: Db, viewerId: string): Promise<string[]> {
+  const rows = await db.mute.findMany({ where: { muterId: viewerId }, select: { mutedId: true } })
+  return rows.map((m) => m.mutedId)
+}
+
 export async function isBlockedEitherWay(db: Db, a: string, b: string): Promise<boolean> {
   const count = await db.block.count({
     where: { OR: [{ blockerId: a, blockedId: b }, { blockerId: b, blockedId: a }] },
