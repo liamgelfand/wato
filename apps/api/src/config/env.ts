@@ -48,6 +48,22 @@ const envSchema = z
     EMAIL_PROVIDER: z.enum(['console', 'resend']).default('console'),
     RESEND_API_KEY: z.string().min(1).optional(),
     EMAIL_FROM: z.string().min(3).optional(),
+
+    // Video (Cloudflare Stream) and objects (R2). `fake` is in-memory and rejected in production.
+    MEDIA_PROVIDER: z.enum(['fake', 'cloudflare']).default('fake'),
+    /** Longest clip accepted; Stream enforces it at upload and the webhook re-checks the real duration. */
+    CLIP_MAX_SECONDS: z.coerce.number().int().min(30).max(60).default(60),
+    CLOUDFLARE_ACCOUNT_ID: z.string().min(1).optional(),
+    CLOUDFLARE_STREAM_API_TOKEN: z.string().min(1).optional(),
+    STREAM_CUSTOMER_CODE: z.string().min(1).optional(),
+    STREAM_SIGNING_KEY_ID: z.string().min(1).optional(),
+    /** Base64 of the Stream signing key's private JWK. */
+    STREAM_SIGNING_KEY_JWK: z.string().min(1).optional(),
+    /** HMAC key Stream signs webhooks with. Required in every mode: the webhook route refuses to run unsigned. */
+    STREAM_WEBHOOK_SECRET: z.string().min(16).optional(),
+    R2_ACCESS_KEY_ID: z.string().min(1).optional(),
+    R2_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+    R2_BUCKET: z.string().min(1).optional(),
   })
   .superRefine((env, ctx) => {
     if (env.EMAIL_PROVIDER === 'resend') {
@@ -55,7 +71,25 @@ const envSchema = z
         if (!env[key]) ctx.addIssue({ code: 'custom', path: [key], message: 'Required when EMAIL_PROVIDER=resend' })
       }
     }
+    if (env.MEDIA_PROVIDER === 'cloudflare') {
+      for (const key of [
+        'CLOUDFLARE_ACCOUNT_ID',
+        'CLOUDFLARE_STREAM_API_TOKEN',
+        'STREAM_CUSTOMER_CODE',
+        'STREAM_SIGNING_KEY_ID',
+        'STREAM_SIGNING_KEY_JWK',
+        'STREAM_WEBHOOK_SECRET',
+        'R2_ACCESS_KEY_ID',
+        'R2_SECRET_ACCESS_KEY',
+        'R2_BUCKET',
+      ] as const) {
+        if (!env[key]) ctx.addIssue({ code: 'custom', path: [key], message: 'Required when MEDIA_PROVIDER=cloudflare' })
+      }
+    }
     if (env.NODE_ENV === 'production') {
+      if (env.MEDIA_PROVIDER === 'fake') {
+        ctx.addIssue({ code: 'custom', path: ['MEDIA_PROVIDER'], message: 'fake media is not allowed in production' })
+      }
       if (env.EMAIL_PROVIDER === 'console') {
         ctx.addIssue({ code: 'custom', path: ['EMAIL_PROVIDER'], message: 'console email is not allowed in production' })
       }

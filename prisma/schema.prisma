@@ -123,6 +123,10 @@ model User {
   groupInvitesCreated GroupInvite[]
   blocksMade        Block[]        @relation("Blocker")
   blocksReceived    Block[]        @relation("Blocked")
+  daresGiven        Dare[]         @relation("DareGiver")
+  daresReceived     Dare[]         @relation("DareTarget")
+  dareResponses     DareResponse[]
+  dareAttempts      DareAttempt[]
 
   // Relations
   challenges        Challenge[]
@@ -652,6 +656,7 @@ model Group {
   createdBy User?         @relation("GroupCreator", fields: [createdById], references: [id], onDelete: SetNull)
   members   GroupMember[]
   invites   GroupInvite[]
+  dares     Dare[]
 
   @@index([campusId])
   @@index([createdById])
@@ -701,4 +706,121 @@ model Block {
 
   @@unique([blockerId, blockedId])
   @@index([blockedId])
+}
+
+enum DareCategory {
+  FUNNY
+  FITNESS
+  SKILL
+  CREATIVE
+  FOOD
+  SOCIAL
+  OUTDOORS
+}
+
+enum DareStatus {
+  OPEN
+  COMPLETED
+  CANCELED
+}
+
+enum DareResponseType {
+  ACCEPTED
+  DECLINED
+}
+
+enum DareAttemptStatus {
+  UPLOADING
+  PROCESSING
+  PENDING_CONFIRMATION
+  CONFIRMED
+  DISPUTED
+  FAILED
+}
+
+enum ClipStatus {
+  AWAITING_UPLOAD
+  PROCESSING
+  READY
+  FAILED
+  REJECTED
+}
+
+/// A dare from one user to a friend (targetUserId) or to a whole group (groupId). Expiry is derived from expiresAt.
+model Dare {
+  id           String       @id @default(cuid())
+  giverId      String
+  targetUserId String?
+  groupId      String?
+  templateId   String?
+  title        String       @db.VarChar(100)
+  description  String       @db.VarChar(500)
+  category     DareCategory
+  status       DareStatus   @default(OPEN)
+  expiresAt    DateTime
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  giver     User           @relation("DareGiver", fields: [giverId], references: [id], onDelete: Cascade)
+  target    User?          @relation("DareTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+  group     Group?         @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  responses DareResponse[]
+  attempts  DareAttempt[]
+
+  @@index([giverId, createdAt])
+  @@index([targetUserId, createdAt])
+  @@index([groupId, createdAt])
+}
+
+/// A recipient's private accept/decline. Never shown in feeds or to the group.
+model DareResponse {
+  id          String           @id @default(cuid())
+  dareId      String
+  userId      String
+  response    DareResponseType
+  respondedAt DateTime         @default(now())
+
+  dare Dare @relation(fields: [dareId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([dareId, userId])
+  @@index([userId])
+}
+
+model DareAttempt {
+  id        String            @id @default(cuid())
+  dareId    String
+  userId    String
+  status    DareAttemptStatus @default(UPLOADING)
+  /// Set when the clip is ready and the attempt becomes visible in feeds.
+  postedAt  DateTime?
+  decidedAt DateTime?
+  /// Reason code when the dare-giver disputes the clip.
+  decisionReason String? @db.VarChar(40)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  dare Dare  @relation(fields: [dareId], references: [id], onDelete: Cascade)
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clip Clip?
+
+  @@unique([dareId, userId])
+  @@index([userId])
+  @@index([postedAt, id])
+}
+
+model Clip {
+  id               String     @id @default(cuid())
+  attemptId        String     @unique
+  streamUid        String     @unique
+  status           ClipStatus @default(AWAITING_UPLOAD)
+  uploadExpiresAt  DateTime
+  durationSec      Float?
+  failureCode      String?
+  pendingPosterKey String?
+  posterKey        String?
+  createdAt        DateTime   @default(now())
+  readyAt          DateTime?
+
+  attempt DareAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
 }
