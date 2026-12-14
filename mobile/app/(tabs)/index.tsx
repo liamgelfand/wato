@@ -1,31 +1,33 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AppState, FlatList, StyleSheet, View, type ViewToken } from 'react-native'
 import { router } from 'expo-router'
-import { useScreenFocused } from '../../hooks/use-screen-focused'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ClipCard } from '../../components/feed/clip-card'
-import { ShareSheet } from '../../components/feed/share-sheet'
+import { useClipActions } from '../../components/feed/clip-actions'
+import { UploadStatus } from '../../components/dares/upload-status'
+import { useCurrentUser } from '../../components/auth/auth-provider'
+import { ErrorState } from '../../components/state-views'
 import { Skeleton } from '../../components/ui/skeleton'
 import { EmptyState } from '../../components/ui/empty-state'
-import { useToast } from '../../components/ui/toast'
+import { useScreenFocused } from '../../hooks/use-screen-focused'
+import type { Attempt } from '../../lib/api-v2/endpoints'
+import { api } from '../../lib/auth/runtime'
+import { FeedController, shouldLoadMore } from '../../lib/dares/feed-state'
 import { useTheme } from '../../theme/use-theme'
 import { spacing } from '../../theme/layout'
 import { haptic } from '../../theme/haptics'
-import { loadFeed } from '../../mock/api'
-import { MOCK_CLIPS, type MockClip } from '../../mock/clips'
 
 const VIEWABILITY = { itemVisiblePercentThreshold: 70 }
 
-function FeedSkeleton({ bottomInset }: { bottomInset: number }) {
+function FeedSkeleton() {
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
   return (
     <View style={[styles.fill, { backgroundColor: colors.surface, padding: spacing.md, paddingTop: insets.top + spacing.sm }]}>
       <View style={styles.fill} />
-      <Skeleton width={90} height={22} radius={11} />
-      <Skeleton width="80%" height={34} style={{ marginTop: spacing.sm + 2 }} />
+      <Skeleton width="80%" height={34} />
       <Skeleton width="55%" height={34} style={{ marginTop: spacing.sm }} />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md, marginBottom: bottomInset + spacing.sm }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md, marginBottom: spacing.sm }}>
         <Skeleton width={28} height={28} radius={14} />
         <Skeleton width={110} height={14} />
       </View>
@@ -36,25 +38,27 @@ function FeedSkeleton({ bottomInset }: { bottomInset: number }) {
 export default function FeedScreen() {
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
-  const toast = useToast()
+  const me = useCurrentUser()
   const focused = useScreenFocused()
+  const controller = useMemo(() => new FeedController<Attempt>((cursor) => api.feed.list('all', cursor)), [])
+  const feed = useSyncExternalStore(controller.subscribe, controller.getState)
   const [appActive, setAppActive] = useState(AppState.currentState === 'active')
   const [pageHeight, setPageHeight] = useState(0)
   const [activeIndex, setActiveIndex] = useState(0)
   const [muted, setMuted] = useState(true)
-  const [clips, setClips] = useState<MockClip[] | null>(null)
-  const [sharing, setSharing] = useState<MockClip | null>(null)
   const lastIndex = useRef(0)
+  const stateRef = useRef(feed)
+  stateRef.current = feed
+
+  const { handlers, sheets } = useClipActions({
+    myUserId: me.id,
+    onRemoved: (id) => controller.remove(id),
+    onUpdated: (a) => controller.update(a.id, () => a),
+  })
 
   useEffect(() => {
-    let cancelled = false
-    loadFeed().then(() => {
-      if (!cancelled) setClips(MOCK_CLIPS)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [])
+    void controller.refresh()
+  }, [controller])
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => setAppActive(s === 'active'))
@@ -67,30 +71,42 @@ export default function FeedScreen() {
       lastIndex.current = first.index
       setActiveIndex(first.index)
       haptic.select()
+      if (shouldLoadMore(stateRef.current, first.index)) void controller.loadMore()
     }
   }).current
 
-  const openDetail = useCallback((clip: MockClip) => router.push({ pathname: '/clip/[id]', params: { id: clip.id } }), [])
-  const openComments = useCallback(
-    (clip: MockClip) => toast.show({ message: `${clip.comments} comments — thread coming soon` }),
-    [toast]
-  )
+  const openDetail = useCallback((a: Attempt) => router.push({ pathname: '/clip/[id]', params: { id: a.id } }), [])
   const toggleMute = useCallback(() => setMuted((m) => !m), [])
 
-  if (!clips) return <FeedSkeleton bottomInset={spacing.md} />
+  if (feed.status === 'loading') return <FeedSkeleton />
+  if (feed.status === 'error') {
+    return (
+      <View style={[styles.fill, { backgroundColor: colors.surface, paddingTop: insets.top }]}>
+        <ErrorState error={feed.error} onRetry={() => void controller.refresh()} />
+      </View>
+    )
+  }
 
   return (
     <View style={[styles.fill, { backgroundColor: colors.surface }]} onLayout={(e) => setPageHeight(e.nativeEvent.layout.height)}>
       {pageHeight > 0 ? (
         <FlatList
-          data={clips}
-          keyExtractor={(c) => c.id}
+          data={feed.items}
+          keyExtractor={(a) => a.id}
           pagingEnabled
           snapToInterval={pageHeight}
           snapToAlignment="start"
           decelerationRate="fast"
           showsVerticalScrollIndicator={false}
           disableIntervalMomentum
+          refreshing={feed.status === 'refreshing'}
+          onRefresh={() => {
+            lastIndex.current = 0
+            setActiveIndex(0)
+            void controller.refresh()
+          }}
+          onEndReached={() => void controller.loadMore()}
+          onEndReachedThreshold={1}
           getItemLayout={(_d, index) => ({ length: pageHeight, offset: pageHeight * index, index })}
           initialNumToRender={1}
           maxToRenderPerBatch={2}
@@ -100,34 +116,44 @@ export default function FeedScreen() {
           onViewableItemsChanged={onViewableItemsChanged}
           renderItem={({ item, index }) => (
             <ClipCard
-              clip={item}
+              attempt={item}
               height={pageHeight}
               active={index === activeIndex && focused && appActive}
               near={Math.abs(index - activeIndex) <= 1}
               muted={muted}
               onToggleMute={toggleMute}
               onOpenDetail={openDetail}
-              onShare={setSharing}
-              onComments={openComments}
+              onShare={handlers.onShare}
+              onMore={handlers.onMore}
+              onConfirm={item.dare.giver.id === me.id ? handlers.onConfirm : undefined}
+              onDispute={item.dare.giver.id === me.id ? handlers.onDispute : undefined}
               topInset={insets.top}
             />
           )}
           ListEmptyComponent={
-            <EmptyState
-              icon="videocam-outline"
-              title="Nobody's posted yet"
-              body="Start a dare and your group's clips show up here."
-              actionLabel="Record a clip"
-              onAction={() => router.push('/capture')}
-            />
+            <View style={{ height: pageHeight, paddingTop: insets.top }}>
+              <EmptyState
+                icon="videocam-outline"
+                title="Nobody's posted yet"
+                body="Dare a friend or film a dare you've been given. Clips from your friends and groups show up here."
+                actionLabel="See your dares"
+                onAction={() => router.push('/explore')}
+                secondaryLabel="New dare"
+                onSecondary={() => router.push('/dare/new')}
+              />
+            </View>
           }
         />
       ) : null}
-      <ShareSheet clip={sharing} onClose={() => setSharing(null)} />
+      <View pointerEvents="box-none" style={[styles.status, { top: insets.top + spacing.sm }]}>
+        <UploadStatus />
+      </View>
+      {sheets}
     </View>
   )
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  status: { position: 'absolute', left: spacing.md, right: spacing.md },
 })

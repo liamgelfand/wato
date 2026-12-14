@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { StyleSheet, View } from 'react-native'
 import Svg, { Circle } from 'react-native-svg'
 import Animated, {
@@ -27,10 +27,14 @@ type RecordButtonProps = {
   maxSeconds: number
   disabled?: boolean
   onPress: () => void
+  /** Hold-to-record: fires after a long press begins and when the finger lifts. */
+  onHoldStart?: () => void
+  onHoldEnd?: () => void
 }
 
 /** Shutter with a progress ring that fills over `maxSeconds` while recording. */
-export function RecordButton({ recording, maxSeconds, disabled, onPress }: RecordButtonProps) {
+export function RecordButton({ recording, maxSeconds, disabled, onPress, onHoldStart, onHoldEnd }: RecordButtonProps) {
+  const holding = useRef(false)
   const { colors } = useTheme()
   const reduced = useReducedMotion()
   const progress = useSharedValue(0)
@@ -57,9 +61,24 @@ export function RecordButton({ recording, maxSeconds, disabled, onPress }: Recor
   return (
     <Pressable
       accessibilityLabel={recording ? 'Stop recording' : 'Start recording'}
+      accessibilityHint="Tap to start with a countdown, or hold to record"
       hapticOnPress={false}
       scaleTo={0.94}
       disabled={disabled}
+      delayLongPress={250}
+      onLongPress={
+        onHoldStart
+          ? () => {
+              holding.current = true
+              onHoldStart()
+            }
+          : undefined
+      }
+      onPressOut={() => {
+        if (!holding.current) return
+        holding.current = false
+        onHoldEnd?.()
+      }}
       onPress={onPress}
       style={styles.wrap}
     >

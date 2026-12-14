@@ -19,7 +19,7 @@ import { Skeleton, SkeletonCard } from '../components/ui/skeleton'
 import { Text } from '../components/ui/text'
 import { TextField } from '../components/ui/text-field'
 import { useToast } from '../components/ui/toast'
-import { MOCK_PEOPLE } from '../mock/clips'
+const MOCK_PEOPLE = ['Maya Okafor', 'Théo Bergeron', 'Jordan Reyes', 'Priya Nair', 'Sam Whitlock', 'Ana Costa'].map((name) => ({ name }))
 import { avatarTones, darkColors, lightColors, type SemanticColors } from '../theme/colors'
 import { auditPalette } from '../theme/contrast'
 import { haptic } from '../theme/haptics'

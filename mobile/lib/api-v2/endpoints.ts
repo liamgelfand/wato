@@ -1,8 +1,14 @@
 import {
   acceptedResponseSchema,
+  attemptSchema,
   blockPageSchema,
   blockSchema,
+  createdAttemptSchema,
   createdInviteSchema,
+  darePageSchema,
+  dareSchema,
+  dareTemplateListSchema,
+  feedPageSchema,
   friendPageSchema,
   friendRequestPageSchema,
   friendRequestSchema,
@@ -18,6 +24,8 @@ import {
   tokenResponseSchema,
   usernameAvailabilityResponseSchema,
   userSearchResponseSchema,
+  type CreateDareRequest,
+  type DareCategory,
   type GroupRole,
   type LoginRequest,
   type RegisterRequest,
@@ -39,6 +47,10 @@ export type Group = Infer<typeof groupSchema>
 export type GroupMember = Infer<typeof groupMemberPageSchema>['items'][number]
 export type Invite = Infer<typeof inviteListSchema>['items'][number]
 export type CreatedInvite = Infer<typeof createdInviteSchema>
+export type Dare = Infer<typeof dareSchema>
+export type DareTemplate = Infer<typeof dareTemplateListSchema>['items'][number]
+export type Attempt = Infer<typeof attemptSchema>
+export type CreatedAttempt = Infer<typeof createdAttemptSchema>
 export type Page<T> = { items: T[]; nextCursor: string | null }
 export type CreateGroupInput = {
   name: string
@@ -46,7 +58,9 @@ export type CreateGroupInput = {
   privacy?: 'PRIVATE' | 'PUBLIC'
   allowCrossCampus?: boolean
 }
-export type { GroupRole }
+export type { CreateDareRequest, DareCategory, GroupRole }
+export type FeedScope = 'all' | 'friends' | 'groups'
+export type DisputeReason = 'NOT_THE_DARE' | 'UNSAFE' | 'NOT_VISIBLE' | 'OTHER'
 
 const seg = encodeURIComponent
 
@@ -128,6 +142,31 @@ export function createEndpoints(api: ApiClient) {
         api.post(`/groups/${seg(id)}/invites`, { body, schema: createdInviteSchema }),
       invites: (id: string) => api.get(`/groups/${seg(id)}/invites`, { schema: inviteListSchema }),
       revokeInvite: (id: string, inviteId: string) => api.delete(`/groups/${seg(id)}/invites/${seg(inviteId)}`),
+    },
+    dares: {
+      templates: (category?: DareCategory) =>
+        api.get('/dares/templates', { query: { category }, schema: dareTemplateListSchema }),
+      create: (body: CreateDareRequest) => api.post('/dares', { body, schema: dareSchema }),
+      list: (role: 'received' | 'sent', cursor?: string, state: 'active' | 'all' = 'active'): Promise<Page<Dare>> =>
+        api.get('/dares', { query: { ...page, role, state, cursor }, schema: darePageSchema }),
+      get: (id: string) => api.get(`/dares/${seg(id)}`, { schema: dareSchema }),
+      accept: (id: string) => api.post(`/dares/${seg(id)}/accept`, { schema: dareSchema }),
+      decline: (id: string) => api.post(`/dares/${seg(id)}/decline`),
+      cancel: (id: string) => api.delete(`/dares/${seg(id)}`),
+      startAttempt: (id: string, poster?: { contentType: 'image/jpeg' | 'image/webp'; bytes: number }) =>
+        api.post(`/dares/${seg(id)}/attempts`, { body: poster ? { poster } : {}, schema: createdAttemptSchema }),
+    },
+    attempts: {
+      get: (id: string) => api.get(`/attempts/${seg(id)}`, { schema: attemptSchema }),
+      uploaded: (id: string) => api.post(`/attempts/${seg(id)}/uploaded`, { schema: attemptSchema }),
+      confirm: (id: string) => api.post(`/attempts/${seg(id)}/confirm`, { schema: attemptSchema }),
+      dispute: (id: string, reason: DisputeReason) =>
+        api.post(`/attempts/${seg(id)}/dispute`, { body: { reason }, schema: attemptSchema }),
+      remove: (id: string) => api.delete(`/attempts/${seg(id)}`),
+    },
+    feed: {
+      list: (scope: FeedScope, cursor?: string, groupId?: string): Promise<Page<Attempt>> =>
+        api.get('/feed', { query: { limit: 10, scope, groupId, cursor }, schema: feedPageSchema }),
     },
   }
 }

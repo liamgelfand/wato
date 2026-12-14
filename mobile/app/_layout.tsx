@@ -56,6 +56,8 @@ function AppShell() {
           name="clip/[id]"
           options={{ presentation: 'fullScreenModal', animation: 'fade_from_bottom' }}
         />
+        <Stack.Screen name="dare/new" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="d/[id]" options={{ animation: 'fade' }} />
         <Stack.Screen name="gallery" options={{ animation: 'fade' }} />
         <Stack.Screen name="profile/edit" />
         <Stack.Screen name="profile/settings" />
