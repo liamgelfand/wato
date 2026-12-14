@@ -109,5 +109,14 @@ export async function rotateSession(
       lastUsedAt: ctx.now(),
     },
   })
+  // A losing concurrent request may have revoked the family after our claim but before this insert, in
+  // which case the new token missed that revocation. The claimed row is in the family, so if it is now
+  // revoked, finish the job (revoking the new token too) instead of handing out a live token.
+  const claimedRow = await ctx.db.mobileRefreshToken.findUnique({ where: { id: record.id }, select: { revokedAt: true } })
+  if (!claimedRow || claimedRow.revokedAt) {
+    await revokeFamily(ctx, record.userId, familyId)
+    log.warn({ userId: record.userId, familyId }, 'family revoked during rotation; new token revoked')
+    throw invalid()
+  }
   return respond(ctx, record.userId, familyId, refreshToken)
 }
