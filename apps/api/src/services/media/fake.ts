@@ -6,7 +6,7 @@ export class FakeVideoProvider implements VideoProvider {
   readonly uploads = new Map<string, { maxDurationSeconds: number; meta: Record<string, string> }>()
   readonly deleted: string[] = []
 
-  async createDirectUpload(opts: { maxDurationSeconds: number; meta: Record<string, string> }): Promise<DirectUpload> {
+  async createDirectUpload(opts: { maxDurationSeconds: number; expiresAt: Date; meta: Record<string, string> }): Promise<DirectUpload> {
     const uid = randomBytes(12).toString('hex')
     this.uploads.set(uid, { maxDurationSeconds: opts.maxDurationSeconds, meta: opts.meta })
     return { uid, uploadUrl: `https://fake-stream.invalid/upload/${uid}` }

@@ -118,7 +118,7 @@ export function normalizeForPolicy(text: string): string[] {
     .replace(/\p{M}+/gu, '')
     .replace(/[​-‍⁠﻿]/g, '')
     .toLowerCase()
-    .replace(/\broot beer\b|\bginger beer\b|\bbeer batter\b/g, ' ')
+    .replace(/\b(?:root|ginger) beers?\b|\bbeer batter\b/g, ' ')
   const leet = base.replace(/[0134578@$!]/g, (c) => LEET[c] ?? c)
   const clean = (s: string) => s.replace(/[^a-z0-9\s']/g, ' ').replace(/\s+/g, ' ').trim()
   // "chuuuug" -> "chug"-ish: collapse runs of 3+ to a single letter.

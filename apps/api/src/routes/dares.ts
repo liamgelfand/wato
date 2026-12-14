@@ -9,7 +9,7 @@ import {
   idParamSchema,
 } from '@wato/contracts'
 import { AppError, badRequest, conflict, notFound } from '../lib/errors.js'
-import { pageArgs, toPage } from '../lib/pagination.js'
+import { keysetAfter, toKeysetPage } from '../lib/pagination.js'
 import type { Router } from '../lib/router.js'
 import { evaluateDarePolicy } from '../services/dare-policy.js'
 import { findTemplate, listTemplates } from '../services/dare-templates.js'
@@ -121,12 +121,12 @@ export function dareRoutes(r: Router) {
         if (query.role === 'received') and.push({ responses: { none: { userId: user.id, response: 'DECLINED' } } })
       }
       const rows = await ctx.db.dare.findMany({
-        where: { AND: and, giver: { deletedAt: null } },
+        where: { AND: [...and, keysetAfter('createdAt', query.cursor)], giver: { deletedAt: null } },
         select: dareSelect(user.id),
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        ...pageArgs(query),
+        take: query.limit + 1,
       })
-      return toPage(rows, query.limit, (row) => toDare(row, user.id, now))
+      return toKeysetPage(rows, query.limit, (row) => row.createdAt, (row) => toDare(row, user.id, now))
     },
   })
 

@@ -1,6 +1,6 @@
 import { feedPageSchema, feedQuerySchema } from '@wato/contracts'
 import { notFound } from '../lib/errors.js'
-import { pageArgs, toPage } from '../lib/pagination.js'
+import { keysetAfter, toKeysetPage } from '../lib/pagination.js'
 import type { Router } from '../lib/router.js'
 import { activeGroupIds, attemptSelect, postedAttemptsWhere, toAttempt } from '../services/dares.js'
 
@@ -18,12 +18,12 @@ export function feedRoutes(r: Router) {
       const scope = query.groupId ? 'groups' : query.scope
       const where = await postedAttemptsWhere(ctx.db, user.id, { scope, groupId: query.groupId })
       const rows = await ctx.db.dareAttempt.findMany({
-        where,
+        where: { AND: [where, keysetAfter('postedAt', query.cursor)] },
         select: attemptSelect,
         orderBy: [{ postedAt: 'desc' }, { id: 'desc' }],
-        ...pageArgs(query),
+        take: query.limit + 1,
       })
-      const page = toPage(rows, query.limit, (row) => row)
+      const page = toKeysetPage(rows, query.limit, (row) => row.postedAt ?? row.createdAt, (row) => row)
       return { items: await Promise.all(page.items.map((row) => toAttempt(ctx, row))), nextCursor: page.nextCursor }
     },
   })
