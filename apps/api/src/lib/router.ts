@@ -5,6 +5,7 @@ import type { AccessTokens } from '../services/access-token.js'
 import type { EmailSender } from '../services/email.js'
 import type { Media } from '../services/media/index.js'
 import type { Passwords } from '../services/passwords.js'
+import type { Screening } from '../services/screening/index.js'
 import type { OidcVerifier } from '../services/oidc.js'
 import type { Db } from './db.js'
 import { AppError, forbidden, unauthorized } from './errors.js'
@@ -19,6 +20,7 @@ export interface AppContext {
   tokens: AccessTokens
   passwords: Passwords
   media: Media
+  screen: Screening
   now: () => Date
 }
 
@@ -37,11 +39,14 @@ export interface AuthUser {
   eduVerifiedAt: Date | null
   ageConfirmedAt: Date | null
   createdAt: Date
+  role: 'USER' | 'MODERATOR' | 'ADMIN'
+  suspendedUntil: Date | null
   sessionId: string
 }
 
 /** `public` must be stated explicitly: a route without an auth level does not compile. */
-export type AuthMode = 'public' | 'user' | 'adult'
+/** `moderator` admits MODERATOR and ADMIN; `admin` admits ADMIN only. Neither requires the age gate. */
+export type AuthMode = 'public' | 'user' | 'adult' | 'moderator' | 'admin'
 
 export interface LimitRule extends RateRule {
   by: 'ip' | 'user'
@@ -122,12 +127,16 @@ export async function authenticate(ctx: AppContext, req: FastifyRequest): Promis
           eduVerifiedAt: true,
           ageConfirmedAt: true,
           createdAt: true,
+          role: true,
+          suspendedUntil: true,
+          bannedAt: true,
         },
       },
     },
   })
   if (!session) throw unauthorized('INVALID_TOKEN', 'Invalid or expired token')
-  const { password, ...user } = session.user
+  const { password, bannedAt, ...user } = session.user
+  if (bannedAt) throw forbidden('ACCOUNT_BANNED', 'This account has been banned')
   return { ...user, hasPassword: password !== null, sessionId: claims.sessionId }
 }
 
@@ -167,6 +176,8 @@ export class Router {
         let user: AuthUser | null = null
         if (def.auth !== 'public') {
           user = await authenticate(ctx, req)
+          if (def.auth === 'moderator' && user.role === 'USER') throw forbidden()
+          if (def.auth === 'admin' && user.role !== 'ADMIN') throw forbidden()
           if (def.auth === 'adult' && !user.ageConfirmedAt) {
             throw forbidden('AGE_CONFIRMATION_REQUIRED', 'Confirm you are 18 or older to use this feature')
           }

@@ -167,7 +167,7 @@ export function userRoutes(r: Router) {
     response: publicProfileSchema,
     async handler({ ctx, user, params }) {
       const target = await ctx.db.user.findFirst({
-        where: { username: { equals: params.username, mode: 'insensitive' }, deletedAt: null },
+        where: { username: { equals: params.username, mode: 'insensitive' }, deletedAt: null, bannedAt: null },
         select: { ...publicUserSelect, bio: true, isPrivate: true, campus: { select: { slug: true, name: true } } },
       })
       if (!target) throw notFound('User not found')

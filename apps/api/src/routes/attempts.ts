@@ -17,7 +17,8 @@ import {
   toAttempt,
   type AttemptRow,
 } from '../services/dares.js'
-import { isBlockedEitherWay } from '../services/social.js'
+import { assertNotSuspended } from '../services/moderation.js'
+import { blockedUserIds, isBlockedEitherWay } from '../services/social.js'
 
 const UPLOAD_WINDOW_MS = 30 * 60 * 1000
 const POSTER_URL_TTL_SEC = 15 * 60
@@ -26,11 +27,20 @@ const POSTER_MAX_BYTES = 512 * 1024
 
 /** The caller's own attempt (any state), or an attempt they may see in a feed, or one on a dare they gave. */
 async function loadAttempt(ctx: AppContext, user: AuthUser, id: string): Promise<AttemptRow> {
-  const where = await postedAttemptsWhere(ctx.db, user.id, { scope: 'all' })
+  const [where, blocked] = await Promise.all([
+    postedAttemptsWhere(ctx.db, user.id, { scope: 'all', ignoreMutes: true }),
+    blockedUserIds(ctx.db, user.id),
+  ])
   const row = await ctx.db.dareAttempt.findFirst({
     where: {
       id,
-      OR: [{ userId: user.id }, where, { dare: { giverId: user.id }, status: { in: ['PENDING_CONFIRMATION', 'CONFIRMED', 'DISPUTED'] } }],
+      hiddenAt: null,
+      dare: { hiddenAt: null },
+      OR: [
+        { userId: user.id },
+        where,
+        { dare: { giverId: user.id }, userId: { notIn: blocked }, status: { in: ['PENDING_CONFIRMATION', 'CONFIRMED', 'DISPUTED'] } },
+      ],
     },
     select: attemptSelect,
   })
@@ -63,6 +73,7 @@ export function attemptRoutes(r: Router) {
     response: createdAttemptSchema,
     status: 201,
     async handler({ ctx, user, params, body }) {
+      assertNotSuspended(user, ctx.now())
       const dare = await loadVisibleDare(ctx, user, params.id)
       await assertCanRespond(ctx, user.id, dare)
 

@@ -95,75 +95,87 @@ enum TeamRole {
 }
 
 model User {
-  id                String         @id @default(cuid())
-  email             String         @unique
-  username          String         @unique
-  name              String?
-  password          String?
-  avatarUrl         String?
-  bio               String?        @db.VarChar(280)
-  isPrivate         Boolean        @default(false)
-  totalPoints       Int            @default(0)
-  role              UserRole       @default(USER)
-  createdAt         DateTime       @default(now())
-  updatedAt         DateTime       @updatedAt
+  id          String   @id @default(cuid())
+  email       String   @unique
+  username    String   @unique
+  name        String?
+  password    String?
+  avatarUrl   String?
+  bio         String?  @db.VarChar(280)
+  isPrivate   Boolean  @default(false)
+  totalPoints Int      @default(0)
+  role        UserRole @default(USER)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   // v2 API: campus identity, verification, age gate, soft delete
-  campusId          String?
-  emailVerifiedAt   DateTime?
-  eduVerifiedAt     DateTime?
-  dateOfBirth       DateTime?
-  ageConfirmedAt    DateTime?
-  deletedAt         DateTime?
-  campus            Campus?        @relation(fields: [campusId], references: [id], onDelete: SetNull)
-  authIdentities    AuthIdentity[]
-  emailVerifications EmailVerification[]
-  groupsCreated     Group[]        @relation("GroupCreator")
-  groupMemberships  GroupMember[]
+  campusId            String?
+  emailVerifiedAt     DateTime?
+  eduVerifiedAt       DateTime?
+  dateOfBirth         DateTime?
+  ageConfirmedAt      DateTime?
+  deletedAt           DateTime?
+  campus              Campus?             @relation(fields: [campusId], references: [id], onDelete: SetNull)
+  authIdentities      AuthIdentity[]
+  emailVerifications  EmailVerification[]
+  groupsCreated       Group[]             @relation("GroupCreator")
+  groupMemberships    GroupMember[]
   groupInvitesCreated GroupInvite[]
-  blocksMade        Block[]        @relation("Blocker")
-  blocksReceived    Block[]        @relation("Blocked")
-  daresGiven        Dare[]         @relation("DareGiver")
-  daresReceived     Dare[]         @relation("DareTarget")
-  dareResponses     DareResponse[]
-  dareAttempts      DareAttempt[]
+  blocksMade          Block[]             @relation("Blocker")
+  blocksReceived      Block[]             @relation("Blocked")
+  daresGiven          Dare[]              @relation("DareGiver")
+  daresReceived       Dare[]              @relation("DareTarget")
+  dareResponses       DareResponse[]
+  dareAttempts        DareAttempt[]
+
+  // v2 safety: enforcement state and relations
+  bannedAt           DateTime?
+  suspendedUntil     DateTime?
+  mutesMade          Mute[]           @relation("Muter")
+  mutesReceived      Mute[]           @relation("Muted")
+  safetyReportsFiled SafetyReport[]   @relation("SafetyReporter")
+  safetyReportsAbout SafetyReport[]   @relation("SafetyOwner")
+  strikes            Strike[]
+  appeals            Appeal[]
+  juryAssignments    JuryAssignment[]
+  voterReputation    VoterReputation?
 
   // Relations
-  challenges        Challenge[]
-  attempts          Attempt[]
-  verificationVotes VerificationVote[]
-  attemptComments   AttemptComment[]
+  challenges            Challenge[]
+  attempts              Attempt[]
+  verificationVotes     VerificationVote[]
+  attemptComments       AttemptComment[]
   attemptCommentUpvotes AttemptCommentUpvote[]
-  attemptUpvotes    AttemptUpvote[]
-  attemptReactions  AttemptReaction[]
-  pointsLedger      PointsLedger[]
-  notifications     Notification[]
-  reports           Report[]
-  
+  attemptUpvotes        AttemptUpvote[]
+  attemptReactions      AttemptReaction[]
+  pointsLedger          PointsLedger[]
+  notifications         Notification[]
+  reports               Report[]
+
   // Friendship relations
   friendRequestsSent     Friendship[] @relation("FriendRequester")
   friendRequestsReceived Friendship[] @relation("FriendAddressee")
-  
+
   // Message relations
-  messageThreadsA   MessageThread[] @relation("ThreadUserA")
-  messageThreadsB   MessageThread[] @relation("ThreadUserB")
-  messagesSent      Message[]
+  messageThreadsA MessageThread[] @relation("ThreadUserA")
+  messageThreadsB MessageThread[] @relation("ThreadUserB")
+  messagesSent    Message[]
 
   // Social graph
-  followers         Follow[]       @relation("Following")
-  following         Follow[]       @relation("Follower")
-  streak            UserStreak?
-  deviceTokens      DeviceToken[]
-  refreshTokens     MobileRefreshToken[]
-  teamsCreated      Team[]         @relation("TeamCreator")
-  teamMemberships   TeamMember[]
-  attemptTags       AttemptTag[]   @relation("TaggedUser")
-  feedImpressions   FeedImpression[]
-  
+  followers       Follow[]             @relation("Following")
+  following       Follow[]             @relation("Follower")
+  streak          UserStreak?
+  deviceTokens    DeviceToken[]
+  refreshTokens   MobileRefreshToken[]
+  teamsCreated    Team[]               @relation("TeamCreator")
+  teamMemberships TeamMember[]
+  attemptTags     AttemptTag[]         @relation("TaggedUser")
+  feedImpressions FeedImpression[]
+
   // NextAuth
-  accounts          Account[]
-  sessions          Session[]
-  
+  accounts Account[]
+  sessions Session[]
+
   @@index([email])
   @@index([username])
   @@index([campusId])
@@ -214,20 +226,20 @@ model Challenge {
   title                   String            @db.VarChar(100)
   description             String            @db.VarChar(500)
   category                ChallengeCategory
-  difficulty              Int               // 1-5
+  difficulty              Int // 1-5
   basePoints              Int               @default(10)
-  points                  Int               // calculated: basePoints * difficulty
+  points                  Int // calculated: basePoints * difficulty
   status                  ChallengeStatus   @default(ACTIVE)
   prerequisiteChallengeId String?
   aiReviewNote            String?           @db.Text
   createdAt               DateTime          @default(now())
   updatedAt               DateTime          @updatedAt
-  
-  creator                 User              @relation(fields: [creatorId], references: [id], onDelete: Cascade)
-  prerequisiteChallenge   Challenge?        @relation("ChallengeChain", fields: [prerequisiteChallengeId], references: [id], onDelete: SetNull)
-  unlocksChallenges       Challenge[]       @relation("ChallengeChain")
-  attempts                Attempt[]
-  
+
+  creator               User        @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  prerequisiteChallenge Challenge?  @relation("ChallengeChain", fields: [prerequisiteChallengeId], references: [id], onDelete: SetNull)
+  unlocksChallenges     Challenge[] @relation("ChallengeChain")
+  attempts              Attempt[]
+
   @@index([creatorId])
   @@index([status])
   @@index([category])
@@ -236,26 +248,26 @@ model Challenge {
 }
 
 model Attempt {
-  id              String                @id @default(cuid())
-  userId          String
-  challengeId     String
-  status          AttemptStatus         @default(DRAFT)
-  proofUrl        String?
-  proofType       String?               // image/video MIME type
-  proofMetadata   Json?                 // { originalName, size, mimeType, dimensions }
-  createdAt       DateTime              @default(now())
-  updatedAt       DateTime              @updatedAt
-  
-  user            User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  challenge       Challenge             @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  id            String        @id @default(cuid())
+  userId        String
+  challengeId   String
+  status        AttemptStatus @default(DRAFT)
+  proofUrl      String?
+  proofType     String? // image/video MIME type
+  proofMetadata Json? // { originalName, size, mimeType, dimensions }
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge         Challenge          @relation(fields: [challengeId], references: [id], onDelete: Cascade)
   verificationVotes VerificationVote[]
   comments          AttemptComment[]
   upvotes           AttemptUpvote[]
   reactions         AttemptReaction[]
   tags              AttemptTag[]
-  pointsLedger    PointsLedger?
-  feedImpressions FeedImpression[]
-  
+  pointsLedger      PointsLedger?
+  feedImpressions   FeedImpression[]
+
   @@index([userId])
   @@index([challengeId])
   @@index([status])
@@ -277,16 +289,16 @@ model FeedImpression {
 }
 
 model VerificationVote {
-  id          String                @id @default(cuid())
-  attemptId   String
-  voterId     String
-  vote        VerificationVoteType
-  reason      String?               @db.Text
-  createdAt   DateTime              @default(now())
-  
-  attempt     Attempt               @relation(fields: [attemptId], references: [id], onDelete: Cascade)
-  voter       User                  @relation(fields: [voterId], references: [id], onDelete: Cascade)
-  
+  id        String               @id @default(cuid())
+  attemptId String
+  voterId   String
+  vote      VerificationVoteType
+  reason    String?              @db.Text
+  createdAt DateTime             @default(now())
+
+  attempt Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  voter   User    @relation(fields: [voterId], references: [id], onDelete: Cascade)
+
   @@unique([attemptId, voterId])
   @@index([attemptId])
   @@index([voterId])
@@ -301,10 +313,10 @@ model AttemptComment {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  attempt Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
-  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  parent  AttemptComment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
-  replies AttemptComment[] @relation("CommentReplies")
+  attempt Attempt                @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  user    User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent  AttemptComment?        @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies AttemptComment[]       @relation("CommentReplies")
   upvotes AttemptCommentUpvote[]
 
   @@index([attemptId])
@@ -355,16 +367,16 @@ model AttemptReaction {
 }
 
 model Friendship {
-  id          String            @id @default(cuid())
+  id          String           @id @default(cuid())
   requesterId String
   addresseeId String
-  status      FriendshipStatus  @default(PENDING)
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
-  
-  requester   User              @relation("FriendRequester", fields: [requesterId], references: [id], onDelete: Cascade)
-  addressee   User              @relation("FriendAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
-  
+  status      FriendshipStatus @default(PENDING)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  requester User @relation("FriendRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee User @relation("FriendAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+
   @@unique([requesterId, addresseeId])
   @@index([requesterId])
   @@index([addresseeId])
@@ -372,16 +384,16 @@ model Friendship {
 }
 
 model MessageThread {
-  id            String    @id @default(cuid())
+  id            String   @id @default(cuid())
   userAId       String
   userBId       String
-  lastMessageAt DateTime  @default(now())
-  createdAt     DateTime  @default(now())
-  
-  userA         User      @relation("ThreadUserA", fields: [userAId], references: [id], onDelete: Cascade)
-  userB         User      @relation("ThreadUserB", fields: [userBId], references: [id], onDelete: Cascade)
-  messages      Message[]
-  
+  lastMessageAt DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  userA    User      @relation("ThreadUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB    User      @relation("ThreadUserB", fields: [userBId], references: [id], onDelete: Cascade)
+  messages Message[]
+
   @@unique([userAId, userBId])
   @@index([userAId])
   @@index([userBId])
@@ -389,16 +401,16 @@ model MessageThread {
 }
 
 model Message {
-  id        String        @id @default(cuid())
+  id        String    @id @default(cuid())
   threadId  String
   senderId  String
-  body      String        @db.Text
+  body      String    @db.Text
   readAt    DateTime?
-  createdAt DateTime      @default(now())
-  
-  thread    MessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
-  sender    User          @relation(fields: [senderId], references: [id], onDelete: Cascade)
-  
+  createdAt DateTime  @default(now())
+
+  thread MessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  sender User          @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
   @@index([threadId])
   @@index([senderId])
   @@index([createdAt])
@@ -406,18 +418,18 @@ model Message {
 }
 
 model Report {
-  id          String            @id @default(cuid())
-  reporterId  String
-  targetType  ReportTargetType
-  targetId    String
-  reason      String
-  details     String?           @db.Text
-  status      ReportStatus      @default(OPEN)
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
-  
-  reporter    User              @relation(fields: [reporterId], references: [id], onDelete: Cascade)
-  
+  id         String           @id @default(cuid())
+  reporterId String
+  targetType ReportTargetType
+  targetId   String
+  reason     String
+  details    String?          @db.Text
+  status     ReportStatus     @default(OPEN)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  reporter User @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+
   @@index([reporterId])
   @@index([targetType, targetId])
   @@index([status])
@@ -430,10 +442,10 @@ model PointsLedger {
   attemptId String   @unique
   points    Int
   createdAt DateTime @default(now())
-  
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  attempt   Attempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
-  
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attempt Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
   @@index([userId])
   @@index([createdAt])
 }
@@ -448,9 +460,9 @@ model Notification {
   body          String           @db.Text
   read          Boolean          @default(false)
   createdAt     DateTime         @default(now())
-  
-  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId])
   @@index([read])
   @@index([createdAt])
@@ -511,11 +523,11 @@ model Team {
 }
 
 model TeamMember {
-  id        String   @id @default(cuid())
-  teamId    String
-  userId    String
-  role      TeamRole @default(MEMBER)
-  joinedAt  DateTime @default(now())
+  id       String   @id @default(cuid())
+  teamId   String
+  userId   String
+  role     TeamRole @default(MEMBER)
+  joinedAt DateTime @default(now())
 
   team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -529,7 +541,7 @@ model DeviceToken {
   id        String   @id @default(cuid())
   userId    String
   token     String   @unique
-  platform  String   // ios | android | web
+  platform  String // ios | android | web
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -595,15 +607,15 @@ enum GroupPrivacy {
 }
 
 model Campus {
-  id            String   @id @default(cuid())
-  name          String
-  slug          String   @unique
-  emailDomains  String[]
-  country       String   @db.VarChar(2)
-  createdAt     DateTime @default(now())
+  id           String   @id @default(cuid())
+  name         String
+  slug         String   @unique
+  emailDomains String[]
+  country      String   @db.VarChar(2)
+  createdAt    DateTime @default(now())
 
-  users         User[]
-  groups        Group[]
+  users  User[]
+  groups Group[]
 }
 
 model AuthIdentity {
@@ -623,15 +635,15 @@ model AuthIdentity {
 }
 
 model EmailVerification {
-  id        String              @id @default(cuid())
-  userId    String
-  email     String
-  purpose   VerificationPurpose
-  codeHash  String
-  expiresAt DateTime
-  attempts  Int                 @default(0)
+  id         String              @id @default(cuid())
+  userId     String
+  email      String
+  purpose    VerificationPurpose
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int                 @default(0)
   consumedAt DateTime?
-  createdAt DateTime            @default(now())
+  createdAt  DateTime            @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -640,17 +652,17 @@ model EmailVerification {
 }
 
 model Group {
-  id             String       @id @default(cuid())
-  name           String       @db.VarChar(60)
-  slug           String       @unique
-  description    String?      @db.VarChar(280)
-  avatarUrl      String?
-  campusId       String
-  createdById    String?
-  privacy        GroupPrivacy @default(PRIVATE)
-  allowCrossCampus Boolean    @default(false)
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  id               String       @id @default(cuid())
+  name             String       @db.VarChar(60)
+  slug             String       @unique
+  description      String?      @db.VarChar(280)
+  avatarUrl        String?
+  campusId         String
+  createdById      String?
+  privacy          GroupPrivacy @default(PRIVATE)
+  allowCrossCampus Boolean      @default(false)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
 
   campus    Campus        @relation(fields: [campusId], references: [id], onDelete: Restrict)
   createdBy User?         @relation("GroupCreator", fields: [createdById], references: [id], onDelete: SetNull)
@@ -766,6 +778,8 @@ model Dare {
   group     Group?         @relation(fields: [groupId], references: [id], onDelete: Cascade)
   responses DareResponse[]
   attempts  DareAttempt[]
+  /// Set by a takedown or the automatic report threshold; hidden dares are invisible to everyone but moderators.
+  hiddenAt  DateTime?
 
   @@index([giverId, createdAt])
   @@index([targetUserId, createdAt])
@@ -788,21 +802,25 @@ model DareResponse {
 }
 
 model DareAttempt {
-  id        String            @id @default(cuid())
-  dareId    String
-  userId    String
-  status    DareAttemptStatus @default(UPLOADING)
+  id             String            @id @default(cuid())
+  dareId         String
+  userId         String
+  status         DareAttemptStatus @default(UPLOADING)
   /// Set when the clip is ready and the attempt becomes visible in feeds.
-  postedAt  DateTime?
-  decidedAt DateTime?
+  postedAt       DateTime?
+  decidedAt      DateTime?
   /// Reason code when the dare-giver disputes the clip.
-  decisionReason String? @db.VarChar(40)
-  createdAt DateTime          @default(now())
-  updatedAt DateTime          @updatedAt
+  decisionReason String?           @db.VarChar(40)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
 
-  dare Dare  @relation(fields: [dareId], references: [id], onDelete: Cascade)
-  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  clip Clip?
+  dare      Dare       @relation(fields: [dareId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clip      Clip?
+  /// Set by a takedown or the automatic report threshold.
+  hiddenAt  DateTime?
+  appeals   Appeal[]
+  juryCases JuryCase[]
 
   @@unique([dareId, userId])
   @@index([userId])
@@ -831,4 +849,213 @@ model WaitlistEntry {
   email     String   @unique
   campus    String?  @db.VarChar(80)
   createdAt DateTime @default(now())
+}
+
+// ---- v2 safety: reports, mutes, strikes, appeals, audit log, jury, reputation ----
+
+enum SafetyTargetType {
+  USER
+  DARE
+  /// targetId is the attempt id (the API never exposes clip ids).
+  CLIP
+}
+
+enum SafetyReason {
+  HARASSMENT
+  SEXUAL
+  DANGEROUS
+  ILLEGAL
+  HATE
+  SPAM
+  NON_CONSENT
+  IMPERSONATION
+  OTHER
+}
+
+enum SafetyReportStatus {
+  OPEN
+  ACTIONED
+  DISMISSED
+}
+
+/// reporterId is null for reports raised by automated screening.
+model SafetyReport {
+  id           String             @id @default(cuid())
+  reporterId   String?
+  targetType   SafetyTargetType
+  targetId     String
+  /// The user who owns the reported content (or the reported user).
+  ownerId      String?
+  reason       SafetyReason
+  details      String?            @db.VarChar(500)
+  status       SafetyReportStatus @default(OPEN)
+  resolvedById String?
+  resolvedAt   DateTime?
+  resolution   String?            @db.VarChar(40)
+  createdAt    DateTime           @default(now())
+
+  reporter User? @relation("SafetyReporter", fields: [reporterId], references: [id], onDelete: SetNull)
+  owner    User? @relation("SafetyOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+
+  @@unique([reporterId, targetType, targetId])
+  @@index([status, createdAt])
+  @@index([targetType, targetId])
+  @@index([ownerId])
+}
+
+model Mute {
+  id        String   @id @default(cuid())
+  muterId   String
+  mutedId   String
+  createdAt DateTime @default(now())
+
+  muter User @relation("Muter", fields: [muterId], references: [id], onDelete: Cascade)
+  muted User @relation("Muted", fields: [mutedId], references: [id], onDelete: Cascade)
+
+  @@unique([muterId, mutedId])
+  @@index([mutedId])
+}
+
+model Strike {
+  id         String            @id @default(cuid())
+  userId     String
+  reason     SafetyReason
+  targetType SafetyTargetType?
+  targetId   String?
+  issuedById String?
+  note       String?           @db.VarChar(280)
+  createdAt  DateTime          @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  appeals Appeal[]
+
+  @@index([userId, createdAt])
+}
+
+enum AppealKind {
+  DISPUTE
+  MODERATION
+}
+
+enum AppealStatus {
+  OPEN
+  UPHELD
+  OVERTURNED
+}
+
+model Appeal {
+  id           String       @id @default(cuid())
+  userId       String
+  kind         AppealKind
+  attemptId    String?
+  strikeId     String?
+  message      String       @db.VarChar(500)
+  status       AppealStatus @default(OPEN)
+  resolvedById String?
+  resolvedAt   DateTime?
+  resolution   String?      @db.VarChar(280)
+  createdAt    DateTime     @default(now())
+
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attempt DareAttempt? @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  strike  Strike?      @relation(fields: [strikeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, attemptId])
+  @@unique([userId, strikeId])
+  @@index([status, createdAt])
+}
+
+/// Append-only record of moderator and automated enforcement actions.
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String   @db.VarChar(40)
+  targetType String   @db.VarChar(20)
+  targetId   String
+  meta       Json?
+  createdAt  DateTime @default(now())
+
+  @@index([targetType, targetId])
+  @@index([createdAt])
+}
+
+enum JuryCaseStatus {
+  OPEN
+  CLOSED
+  NO_QUORUM
+}
+
+enum JuryOutcome {
+  VERIFIED
+  REJECTED
+}
+
+model JuryCase {
+  id         String         @id @default(cuid())
+  attemptId  String
+  status     JuryCaseStatus @default(OPEN)
+  outcome    JuryOutcome?
+  quorum     Int
+  openedById String?
+  expiresAt  DateTime
+  createdAt  DateTime       @default(now())
+  closedAt   DateTime?
+
+  attempt     DareAttempt      @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  assignments JuryAssignment[]
+
+  @@index([attemptId])
+  @@index([status, expiresAt])
+}
+
+model JuryAssignment {
+  id         String                @id @default(cuid())
+  caseId     String
+  jurorId    String
+  vote       VerificationVoteType?
+  reasonCode String?               @db.VarChar(40)
+  /// The juror's reputation weight at the moment they voted.
+  weight     Float?
+  votedAt    DateTime?
+  createdAt  DateTime              @default(now())
+
+  case  JuryCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  juror User     @relation(fields: [jurorId], references: [id], onDelete: Cascade)
+
+  @@unique([caseId, jurorId])
+  @@index([jurorId, votedAt])
+}
+
+model VoterReputation {
+  userId    String    @id
+  voted     Int       @default(0)
+  agreed    Int       @default(0)
+  revokedAt DateTime?
+  updatedAt DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum HoldSource {
+  AUTO_REPORTS
+  MODERATOR
+  STRIKE
+  SCREENING
+}
+
+/// One reason a dare or clip is hidden. `hiddenAt` on the content is set while any hold is active, so
+/// releasing one reason (e.g. an overturned strike) never restores content hidden for another.
+model ContentHold {
+  id           String           @id @default(cuid())
+  targetType   SafetyTargetType
+  targetId     String
+  source       HoldSource
+  strikeId     String?
+  createdAt    DateTime         @default(now())
+  releasedAt   DateTime?
+
+  @@index([targetType, targetId, releasedAt])
+  @@index([strikeId])
 }

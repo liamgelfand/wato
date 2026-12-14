@@ -53,6 +53,8 @@ const envSchema = z
     MEDIA_PROVIDER: z.enum(['fake', 'cloudflare']).default('fake'),
     /** Longest clip accepted; Stream enforces it at upload and the webhook re-checks the real duration. */
     CLIP_MAX_SECONDS: z.coerce.number().int().min(30).max(60).default(60),
+    /** Distinct reporters after which a dare or clip is hidden automatically, pending moderator review. */
+    REPORT_HIDE_THRESHOLD: z.coerce.number().int().min(1).max(50).default(3),
     CLOUDFLARE_ACCOUNT_ID: z.string().min(1).optional(),
     CLOUDFLARE_STREAM_API_TOKEN: z.string().min(1).optional(),
     STREAM_CUSTOMER_CODE: z.string().min(1).optional(),

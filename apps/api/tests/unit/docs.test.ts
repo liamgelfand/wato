@@ -12,7 +12,7 @@ describe('docs/API-V2.md', () => {
       expect(app.routeTable.length).toBeGreaterThan(30)
       for (const route of app.routeTable) {
         expect(doc, `${route.method} ${route.url} missing from docs/API-V2.md`).toContain(`\`${route.method} ${route.url}\``)
-        expect(['public', 'user', 'adult']).toContain(route.auth)
+        expect(['public', 'user', 'adult', 'moderator', 'admin']).toContain(route.auth)
       }
     } finally {
       await app.close()

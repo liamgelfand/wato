@@ -14,6 +14,9 @@ import { dareRoutes } from './routes/dares.js'
 import { feedRoutes } from './routes/feed.js'
 import { groupRoutes } from './routes/groups.js'
 import { healthRoutes } from './routes/health.js'
+import { juryRoutes } from './routes/jury.js'
+import { moderationRoutes } from './routes/moderation.js'
+import { safetyRoutes } from './routes/safety.js'
 import { userRoutes } from './routes/users.js'
 import { webhookRoutes } from './routes/webhooks.js'
 import { AccessTokens } from './services/access-token.js'
@@ -21,6 +24,7 @@ import { createEmailSender, type EmailSender } from './services/email.js'
 import { createMedia, type Media } from './services/media/index.js'
 import { JwksOidcVerifier, type OidcVerifier } from './services/oidc.js'
 import { Passwords } from './services/passwords.js'
+import { createScreening, type Screening } from './services/screening/index.js'
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -38,6 +42,7 @@ export interface AppDeps {
   email?: EmailSender
   oidc?: OidcVerifier
   media?: Media
+  screen?: Screening
   rateStore?: RateStore
   now?: () => Date
   logStream?: Writable
@@ -124,6 +129,7 @@ export async function buildApp(env: Env, deps: AppDeps = {}): Promise<FastifyIns
     tokens: new AccessTokens(env),
     passwords: new Passwords(env.BCRYPT_COST),
     media: deps.media ?? createMedia(env),
+    screen: deps.screen ?? createScreening(),
     now: deps.now ?? (() => new Date()),
   }
 
@@ -139,6 +145,9 @@ export async function buildApp(env: Env, deps: AppDeps = {}): Promise<FastifyIns
   dareRoutes(router)
   attemptRoutes(router)
   feedRoutes(router)
+  safetyRoutes(router)
+  juryRoutes(router)
+  moderationRoutes(router)
   webhookRoutes(router)
   app.decorate('routeTable', router.table)
 
