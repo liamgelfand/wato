@@ -702,3 +702,11 @@ model Block {
   @@unique([blockerId, blockedId])
   @@index([blockedId])
 }
+
+// Landing-page email capture (apps web).
+model WaitlistEntry {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  campus    String?  @db.VarChar(80)
+  createdAt DateTime @default(now())
+}

@@ -1,5 +1,7 @@
 # Wato Architecture
 
+> **Legacy (v1).** The old web UI, NextAuth and `app/api` routes were removed in v2 step 9. See [SPEC-V2.md](SPEC-V2.md) and [WEB.md](WEB.md).
+
 ## Overview
 
 Wato is a full-stack Next.js application. The frontend (React Server/Client Components) and backend (API routes + server actions) share a single TypeScript codebase deployed as one unit.

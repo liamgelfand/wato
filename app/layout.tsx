@@ -1,33 +1,32 @@
-import type { Metadata } from "next";
-import { Outfit } from "next/font/google";
-import "./globals.css";
-import { AuthProvider } from "@/components/providers/session-provider";
-import { ThemeProvider } from "@/components/providers/theme-provider";
-import { AppShell } from "@/components/layout/app-shell";
-import { Toaster } from "@/components/ui/sonner";
+import type { Metadata, Viewport } from 'next'
+import { Bricolage_Grotesque, Inter } from 'next/font/google'
+import './globals.css'
+import { SiteHeader } from '@/components/site-header'
+import { SiteFooter } from '@/components/site-footer'
+import { siteUrl } from '@/lib/site'
 
-const outfit = Outfit({ subsets: ["latin"], variable: "--font-outfit" });
+const display = Bricolage_Grotesque({ subsets: ['latin'], variable: '--font-display', display: 'swap' })
+const body = Inter({ subsets: ['latin'], variable: '--font-body', display: 'swap' })
 
 export const metadata: Metadata = {
-  title: "Wato",
-  description: "Complete challenges, earn points, and compete with friends on Wato",
-};
+  metadataBase: new URL(siteUrl()),
+  title: { default: 'Wato: dare your friends', template: '%s | Wato' },
+  description: 'Dare your friends, film it, and send the clip your group chat will talk about. Launching at UConn.',
+  openGraph: { siteName: 'Wato', type: 'website' },
+  twitter: { card: 'summary_large_image' },
+}
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export const viewport: Viewport = { themeColor: '#0b1533' }
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={`${outfit.variable} font-sans antialiased`}>
-        <ThemeProvider>
-          <AuthProvider>
-            <AppShell>{children}</AppShell>
-            <Toaster />
-          </AuthProvider>
-        </ThemeProvider>
+    <html lang="en" className={`${display.variable} ${body.variable}`}>
+      <body>
+        <a className="skip" href="#main">Skip to content</a>
+        <SiteHeader />
+        <main id="main">{children}</main>
+        <SiteFooter />
       </body>
     </html>
-  );
+  )
 }

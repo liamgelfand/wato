@@ -3,34 +3,14 @@ const nextJest = require('next/jest')
 
 const projectRoot = path.join(__dirname, '..')
 
-const createJestConfig = nextJest({
-  dir: projectRoot,
-})
+const createJestConfig = nextJest({ dir: projectRoot })
 
-const customJestConfig = {
+module.exports = createJestConfig({
   rootDir: projectRoot,
-  setupFilesAfterEnv: ['<rootDir>/config/jest.setup.js'],
-  testEnvironment: 'jest-environment-jsdom',
-  moduleNameMapper: {
-    '^@/(.*)$': '<rootDir>/$1',
-  },
-  collectCoverageFrom: [
-    'app/**/*.{js,jsx,ts,tsx}',
-    'components/**/*.{js,jsx,ts,tsx}',
-    'lib/**/*.{js,jsx,ts,tsx}',
-    '!**/*.d.ts',
-    '!**/node_modules/**',
-    '!**/.next/**',
-    '!**/coverage/**',
-    '!**/dist/**',
-  ],
+  testEnvironment: 'node',
+  moduleNameMapper: { '^@/(.*)$': '<rootDir>/$1' },
+  collectCoverageFrom: ['app/**/*.{ts,tsx}', 'components/**/*.{ts,tsx}', 'lib/**/*.ts', '!**/*.d.ts'],
   testMatch: ['<rootDir>/tests/**/*.test.{ts,tsx}'],
-  testPathIgnorePatterns: [
-    '/node_modules/',
-    '/.next/',
-    '/tests/e2e/',
-  ],
+  testPathIgnorePatterns: ['/node_modules/', '/.next/'],
   modulePathIgnorePatterns: ['<rootDir>/.next/'],
-}
-
-module.exports = createJestConfig(customJestConfig)
+})

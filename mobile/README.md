@@ -56,4 +56,4 @@ make mobile-web
 - Deep link config in `app.json` (update YOUR_DOMAIN)
 - Camera + notifications plugins (wire up in next iteration)
 
-See [../docs/API.md](../docs/API.md) for full API reference.
+See [../docs/API-V2.md](../docs/API.md) for full API reference.
