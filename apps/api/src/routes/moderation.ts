@@ -21,7 +21,7 @@ import {
 import { badRequest, conflict, notFound } from '../lib/errors.js'
 import { keysetAfter, toKeysetPage } from '../lib/pagination.js'
 import type { AppContext, AuthUser, Router } from '../lib/router.js'
-import { assertCanActOn, audit, banUser, issueStrike, placeHold, releaseHolds, resolveTarget } from '../services/moderation.js'
+import { assertCanActOn, audit, banUser, issueStrike, placeHold, releaseHolds, resolveTarget, STRIKE_BAN_NOTE } from '../services/moderation.js'
 import { closeDueJuryCases, openJuryCase } from '../services/jury.js'
 import { publicUserSelect, toPublicUser } from '../services/profile.js'
 import { HIGH_PRIORITY_REASONS } from '../services/reports.js'
@@ -145,6 +145,8 @@ export function moderationRoutes(r: Router) {
       let result: ActionResult
       if (body.action === 'DISMISS') {
         const target = await resolveTarget(ctx.db, type, report.targetId).catch(() => null)
+        // Same protections as every other action: no dismissing reports about yourself or (unless admin) staff.
+        if (target) await assertCanActOn(ctx.db, user, target.ownerId)
         // A dismissed report lifts an automatic hide: a moderator looked and found nothing wrong.
         // Only the automatic and screening holds lift: a moderator takedown or a strike's hold stays.
         let hidden = target?.hidden ?? false
@@ -276,6 +278,14 @@ export function moderationRoutes(r: Router) {
             // Lift a suspension that the revoked strike was the reason for.
             const active = await tx.strike.count({ where: { userId: appeal.userId, revokedAt: null, expiresAt: { gt: now } } })
             if (active < 2) await tx.user.updateMany({ where: { id: appeal.userId, suspendedUntil: { not: null } }, data: { suspendedUntil: null } })
+            // Lift a ban that the strike limit caused, if the user is back under it. Admin bans stay.
+            if (active < 3) {
+              const ban = await tx.auditLog.findFirst({ where: { action: 'USER_BAN', targetId: appeal.userId }, orderBy: { createdAt: 'desc' }, select: { meta: true } })
+              if ((ban?.meta as { note?: string } | null)?.note === STRIKE_BAN_NOTE) {
+                const lifted = await tx.user.updateMany({ where: { id: appeal.userId, bannedAt: { not: null } }, data: { bannedAt: null } })
+                if (lifted.count === 1) await audit(tx, { actorId: user.id, action: 'USER_UNBAN', targetType: 'USER', targetId: appeal.userId, meta: { via: 'appeal', strikeId: appeal.strike.id } })
+              }
+            }
           }
         }
         await audit(tx, { actorId: user.id, action: `APPEAL_${body.decision}`, targetType: 'APPEAL', targetId: appeal.id, meta: { kind: appeal.kind, userId: appeal.userId } })

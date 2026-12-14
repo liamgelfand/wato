@@ -193,3 +193,59 @@ describe('strike appeals restore only what the strike hid', () => {
     expect(await hidden(attemptId)).toBe(false)
   })
 })
+
+describe('moderator protections and ban lifting', () => {
+  it('stops moderators dismissing reports on their own content or on staff content', async () => {
+    const mod = await staff('MODERATOR')
+    const otherMod = await staff('MODERATOR')
+    const admin = await staff('ADMIN')
+    const friends = await Promise.all([makeUser(t), makeUser(t), makeUser(t), makeUser(t)])
+    for (const owner of [mod, otherMod]) {
+      for (const f of friends) await befriend(owner, f)
+    }
+    for (const owner of [mod, otherMod]) {
+      const { attemptId } = await seedClip(owner, friends[0] as TestUser)
+      for (const f of friends.slice(1)) await call(f, 'POST', '/reports', { targetType: 'CLIP', targetId: attemptId, reason: 'HARASSMENT' })
+      expect(await hidden(attemptId)).toBe(true)
+      const queue = (await call(admin, 'GET', '/moderation/reports?targetType=CLIP')).json().items as { id: string; targetId: string }[]
+      const reportId = queue.find((q) => q.targetId === attemptId)?.id
+      const res = await call(mod, 'POST', '/moderation/reports/' + reportId + '/resolve', { action: 'DISMISS' })
+      expect(res.statusCode, res.body).toBe(403)
+      expect(await hidden(attemptId)).toBe(true)
+      if (owner === otherMod) {
+        expect((await call(admin, 'POST', '/moderation/reports/' + reportId + '/resolve', { action: 'DISMISS' })).statusCode).toBe(200)
+        expect(await hidden(attemptId)).toBe(false)
+      }
+    }
+  })
+
+  it('lifts a strike-caused ban when an earlier strike is overturned, but never an admin ban', async () => {
+    const offender = await makeUser(t)
+    const friend = await makeUser(t)
+    const mod = await staff('MODERATOR')
+    const admin = await staff('ADMIN')
+    await befriend(offender, friend)
+    const strikes: string[] = []
+    for (let i = 0; i < 2; i++) {
+      const { attemptId } = await seedClip(offender, friend)
+      await call(mod, 'POST', '/moderation/takedowns', { targetType: 'CLIP', targetId: attemptId, reason: 'OTHER', strike: true })
+      strikes.push((await t.db.strike.findFirstOrThrow({ where: { userId: offender.id, targetId: attemptId } })).id)
+    }
+    const appeal = await call(offender, 'POST', '/appeals', { strikeId: strikes[0], message: 'This was a mistake' })
+    expect(appeal.statusCode, appeal.body).toBe(201)
+    const third = await seedClip(offender, friend)
+    const banned = await call(mod, 'POST', '/moderation/takedowns', { targetType: 'CLIP', targetId: third.attemptId, reason: 'OTHER', strike: true })
+    expect(banned.json().userBanned).toBe(true)
+
+    expect((await call(mod, 'POST', '/moderation/appeals/' + appeal.json().id + '/resolve', { decision: 'OVERTURN' })).statusCode).toBe(204)
+    expect((await t.db.user.findUniqueOrThrow({ where: { id: offender.id } })).bannedAt).toBeNull()
+
+    // An admin ban is not touched by strike appeals.
+    const other = await makeUser(t)
+    await call(admin, 'POST', '/moderation/users/' + other.id + '/ban', { note: 'spam ring' })
+    const s = await t.db.strike.create({ data: { userId: other.id, reason: 'OTHER', expiresAt: new Date(Date.now() + 86_400_000) } })
+    const a2 = await t.db.appeal.create({ data: { userId: other.id, kind: 'MODERATION', strikeId: s.id, message: 'please' } })
+    expect((await call(mod, 'POST', '/moderation/appeals/' + a2.id + '/resolve', { decision: 'OVERTURN' })).statusCode).toBe(204)
+    expect((await t.db.user.findUniqueOrThrow({ where: { id: other.id } })).bannedAt).not.toBeNull()
+  })
+})

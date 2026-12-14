@@ -5,6 +5,8 @@ import type { AppContext, AuthUser } from '../lib/router.js'
 
 export const STRIKE_TTL_DAYS = 180
 export const SUSPENSION_DAYS = 7
+/** Audit note on a ban caused by the strike ladder, so an overturned strike can lift exactly that ban. */
+export const STRIKE_BAN_NOTE = 'strike limit reached'
 const DAY_MS = 86_400_000
 
 type Tx = Prisma.TransactionClient | Db
@@ -161,7 +163,7 @@ export async function issueStrike(
       await tx.user.update({ where: { id: input.userId }, data: { suspendedUntil } })
     } else if (escalation === 'BAN') {
       banned = true
-      await banUser(ctx, tx, input.userId, input.issuedById, 'strike limit reached')
+      await banUser(ctx, tx, input.userId, input.issuedById, STRIKE_BAN_NOTE)
     }
     await audit(tx, {
       actorId: input.issuedById,

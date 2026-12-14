@@ -330,7 +330,7 @@ Reports, moderation, takedown, mutes, appeals, a blind jury, voter reputation an
 - **Audit log**: every enforcement action (takedown, restore, auto-hide, strike, ban/unban, report and appeal decisions, jury open/close,
   voting revoked) writes an append-only `AuditLog` row. `GET /moderation/audit-log` is admin only.
 - **Strikes**: a strike lasts 180 days. 1 active strike warns, 2 suspend for 7 days (a suspended user cannot create dares or attempts), 3 ban.
-  A ban revokes all sessions and removes the user from every read path. Admins can ban and unban directly.
+  A ban revokes all sessions and removes the user from every read path. Overturning a strike appeal also lifts a ban the strike ladder caused (never an admin ban) once active strikes are back under 3; appeals must be filed before the ban, since banned users cannot authenticate. Admins can ban and unban directly.
 - **Appeals**: the completer can appeal a disputed clip once (`POST /attempts/:id/appeal`); any user can appeal a strike (`POST /appeals`,
   ids from `GET /safety/status`). A moderator upholds or overturns: a clip becomes `CONFIRMED`; a revoked strike restores its content and
   lifts a suspension it caused. Banned users cannot authenticate, so ban appeals go to the published support contact (out of band).
@@ -390,7 +390,7 @@ poster keys.
 
 - **Safety follow-ups**: public campus challenges do not exist yet, so jury cases are opened by moderators (the service is ready for the
   challenge flow); nothing calls `POST /moderation/jury-cases/close-due` on a schedule yet (expired cases are also settled when a new case opens); no real text/video moderation provider; no reporter-abuse
-  scoring (repeated dismissed reports); a lifted ban after an overturned third strike needs an admin unban; DMs and comments will need
+  scoring (repeated dismissed reports); DMs and comments will need
   report/block hooks when they ship.
 - **Dares/clips follow-ups**: reactions, comments, realtime and notifications (push on dare received) are later steps.
   Orphaned uploads (an abandoned Stream slot or poster) are only cleaned when an attempt is restarted or deleted; a sweeper job is needed.
