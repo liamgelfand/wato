@@ -1,70 +1,27 @@
 # Wato
 
-Social challenge app — create dares, submit proof, earn points with friends.
+Dare your friends, film it, send the clip. See [docs/SPEC-V2.md](docs/SPEC-V2.md).
+
+| Path | What |
+|------|------|
+| `app/`, `components/`, `lib/` | Web: landing, legal, safety, support, `/d/[id]` clip share pages, `.well-known` files, waitlist API ([docs/WEB.md](docs/WEB.md)) |
+| `apps/api` | Standalone Fastify API ([docs/API-V2.md](docs/API-V2.md)) |
+| `packages/contracts` | Shared zod schemas |
+| `mobile/` | Expo app |
+| `prisma/` | Schema and migrations shared by web and API |
 
 ## Development
 
 ```bash
 cp .env.example .env
-make setup          # install, start DB, migrate, seed
-make dev            # hot reload → http://localhost:3000
-```
-
-Or without Make:
-
-```bash
-cp .env.example .env
 npm install
-npm run docker:db
-npm run db:migrate
-npm run db:seed
-npm run dev
+npm run docker:db && npm run db:migrate
+npm run dev            # web at http://localhost:3000
+npm run dev:api        # API
 ```
 
-Demo login: `demo1@test.com` / `password123`
-
-## Run everything in Docker
+## Checks
 
 ```bash
-cp .env.example .env       # set NEXTAUTH_SECRET
-make docker-up             # or: npm run docker:up
+npm run lint && npx tsc --noEmit && npm run test:ci
 ```
-
-## Project structure
-
-```
-wato/
-├── app/              # Next.js pages & API routes
-├── components/       # React UI
-├── lib/              # business logic
-├── prisma/           # database schema & migrations
-├── config/           # jest, eslint
-├── tests/            # unit, integration, e2e
-├── docker/           # Docker-related assets
-├── docs/             # documentation
-├── Dockerfile        # production image
-└── docker-compose.yml
-```
-
-## Commands
-
-| Command | Purpose |
-|---------|---------|
-| `make dev` | Dev server (starts DB, you run app with hot reload) |
-| `make docker-up` | Full app stack in containers |
-| `make setup` | First-time install + DB + migrate + seed |
-| `npm run test:unit` | Unit tests |
-| `npm run build` | Production build |
-
-## Docs
-
-- [Config files explained](docs/CONFIG.md)
-- [Setup](docs/SETUP.md)
-- [Testing](docs/TESTING.md)
-- [Docker deployment](docs/DEPLOYMENT.md)
-- [API](docs/API.md)
-- [Architecture](docs/ARCHITECTURE.md)
-
-## License
-
-MIT

@@ -7,7 +7,7 @@ help: ## Show available commands
 
 setup: install ## First-time setup: install deps, start DB, migrate, seed
 	node -e "const fs=require('fs'); if (!fs.existsSync('.env')) fs.copyFileSync('.env.example', '.env');"
-	@echo "Edit .env and set NEXTAUTH_SECRET, then run: make dev"
+	@echo "Edit .env and then run: make dev"
 	$(MAKE) docker-db
 	$(MAKE) db-migrate
 	$(MAKE) db-seed

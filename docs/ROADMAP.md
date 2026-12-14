@@ -1,5 +1,7 @@
 # Wato Roadmap
 
+> **Legacy (v1).** The old web UI, NextAuth and `app/api` routes were removed in v2 step 9. See [SPEC-V2.md](SPEC-V2.md) and [WEB.md](WEB.md).
+
 Planning notes for features beyond the current MVP. Implementation order: solid core functionality first, then social growth, then mobile.
 
 ## Near term (in progress / next)

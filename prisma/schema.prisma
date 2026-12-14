@@ -823,4 +823,11 @@ model Clip {
   readyAt          DateTime?
 
   attempt DareAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+// Landing-page email capture (apps web).
+model WaitlistEntry {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  campus    String?  @db.VarChar(80)
+  createdAt DateTime @default(now())
 }
