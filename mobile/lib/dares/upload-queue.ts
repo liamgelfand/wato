@@ -17,6 +17,12 @@ export type UploadJob = {
   /** True when the failure will not heal by retrying (e.g. the dare closed). */
   fatal: boolean
   createdAt: number
+  /**
+   * How far the server has confirmed this job. `uploaded` is set only after the video POST resolved with a 2xx
+   * (progress reaching 1 is not proof: the response can still fail); `finalized` after markUploaded succeeded.
+   * Absent on jobs saved by older builds, which safely start over.
+   */
+  stage?: 'none' | 'uploaded' | 'finalized'
 }
 
 /** Everything the queue needs from the outside world; faked in tests. */
@@ -57,7 +63,7 @@ export function backoffMs(retry: number, base: number, retryAfterSec?: number) {
 /** Network trouble, rate limits and 5xx heal on their own; other 4xx (closed dare, bad request) do not. */
 export function isRetryable(e: unknown) {
   if (!isApiError(e)) return true // transport errors from the upload step
-  return e.isNetwork || e.status === 0 || e.status === 429 || e.status >= 500
+  return e.isNetwork || e.status === 0 || e.status === 408 || e.status === 429 || e.status >= 500
 }
 
 const errMessage = (e: unknown) => (e instanceof Error ? e.message : 'Upload failed')
@@ -118,7 +124,9 @@ export class UploadQueue {
       const revived = saved
         .filter((j) => !have.has(j.id))
         // An interrupted upload starts over; a job already handed to the server just resumes.
-        .map((j) => (j.phase === 'starting' || j.phase === 'uploading' ? { ...j, phase: 'queued' as const, progress: 0 } : j))
+        .map((j) => (j.phase === 'starting' || j.phase === 'uploading' ? { ...j, phase: 'queued' as const, progress: 0, stage: 'none' as const } : j))
+        // A job saved mid-finishing without a recorded stage cannot prove the video arrived: upload again.
+        .map((j) => ((j.phase === 'finalizing' || j.phase === 'processing') && !j.stage ? { ...j, phase: 'queued' as const, progress: 0, stage: 'none' as const } : j))
         .map((j) => (isActive(j) ? { ...j, retries: 0 } : j))
       this.jobs = [...this.jobs, ...revived]
       this.emit()
@@ -150,9 +158,17 @@ export class UploadQueue {
   retry(id: string) {
     const j = this.jobs.find((x) => x.id === id)
     if (!j || j.phase !== 'failed') return
-    // Bytes already on the server: only the finishing steps need to run again.
-    const resume = j.attemptId !== null && !j.fatal && j.progress === 1
-    this.patch(id, resume ? { phase: 'finalizing', retries: 0, error: null } : { phase: 'queued', retries: 0, error: null, fatal: false, progress: 0, attemptId: null })
+    // Resume only from what the server confirmed: never skip the upload on the strength of progress alone,
+    // and never repeat markUploaded once it succeeded (a repeat can 409 and strand the job).
+    const resumeAt = j.attemptId !== null && !j.fatal ? j.stage : undefined
+    this.patch(
+      id,
+      resumeAt === 'finalized'
+        ? { phase: 'processing', retries: 0, error: null }
+        : resumeAt === 'uploaded'
+          ? { phase: 'finalizing', retries: 0, error: null }
+          : { phase: 'queued', retries: 0, error: null, fatal: false, progress: 0, attemptId: null, stage: 'none' },
+    )
     void this.pump()
   }
 
@@ -208,18 +224,18 @@ export class UploadQueue {
   private async step(id: string) {
     let job = this.get(id)!
     if (job.phase !== 'processing' && job.phase !== 'finalizing') {
-      this.patch(id, { phase: 'starting', progress: 0 })
+      this.patch(id, { phase: 'starting', progress: 0, stage: 'none' })
       const created = await this.deps.startAttempt(job.dareId)
       this.patch(id, { attemptId: created.attempt.id, phase: 'uploading' })
       await this.deps.uploadVideo(created.upload.video, job.videoUri, (f) =>
         this.patch(id, { progress: Math.max(0, Math.min(1, f)) }),
       )
-      this.patch(id, { phase: 'finalizing', progress: 1, retries: 0, error: null })
+      this.patch(id, { phase: 'finalizing', progress: 1, retries: 0, error: null, stage: 'uploaded' })
     }
     job = this.get(id)!
     if (job.phase === 'finalizing') {
       await this.deps.markUploaded(job.attemptId!)
-      this.patch(id, { phase: 'processing', retries: 0, error: null })
+      this.patch(id, { phase: 'processing', retries: 0, error: null, stage: 'finalized' })
     }
     await this.pollProcessing(id)
   }
@@ -230,7 +246,7 @@ export class UploadQueue {
       if (!job) return
       const attempt = await this.deps.getAttempt(job.attemptId!)
       if (attempt.status === 'FAILED' || attempt.clip.status === 'FAILED' || attempt.clip.status === 'REJECTED') {
-        this.patch(id, { phase: 'failed', fatal: true, error: processingFailure(attempt) })
+        this.patch(id, { phase: 'failed', fatal: attempt.clip.status === 'REJECTED', error: processingFailure(attempt), stage: 'none', attemptId: null })
         return
       }
       if (attempt.clip.status === 'READY') {
@@ -241,6 +257,8 @@ export class UploadQueue {
       await this.deps.sleep(this.opts.pollMs)
     }
     // Still processing after a long wait: the server finishes it on its own and the clip appears when ready.
+    const job = this.get(id)
     this.patch(id, { phase: 'done' })
+    if (job) await this.deps.discardFile?.(job.videoUri).catch(() => undefined)
   }
 }

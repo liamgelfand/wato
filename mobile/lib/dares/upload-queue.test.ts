@@ -257,3 +257,77 @@ describe('enqueue before restore', () => {
     assert.deepEqual(h.saved().map((j) => j.id).sort(), ['1000-0', 'old'])
   })
 })
+
+describe('retry only trusts what the server confirmed', () => {
+  it('re-uploads when the video POST failed after progress reached 100%', async () => {
+    let healthy = false
+    const h = harness({
+      uploadVideo: async (_t, _u, progress) => {
+        progress(1)
+        if (!healthy) throw new ApiError({ status: 0, code: 'NETWORK_ERROR', message: 'response lost' })
+      },
+    })
+    h.queue.enqueue('dare_1', 'file:///clip.mp4')
+    await h.queue.idle()
+    const failed = h.queue.getJobs()[0]
+    assert.equal(failed.phase, 'failed')
+    assert.equal(failed.progress, 1)
+    assert.equal(h.calls.includes('uploaded'), false, 'never marked uploaded without the video')
+
+    healthy = true
+    h.queue.retry(failed.id)
+    await h.queue.idle()
+    assert.equal(h.queue.getJobs()[0].phase, 'done')
+    assert.equal(h.calls.filter((c) => c === 'start').length, 4, 'the retry started a fresh attempt and uploaded again')
+  })
+
+  it('does not call markUploaded again after a failed poll, and the job stays retryable', async () => {
+    let polls = 0
+    const h = harness({
+      getAttempt: async () => {
+        if (polls++ < 3) throw net()
+        return attempt('READY', 'CONFIRMED')
+      },
+    })
+    h.queue.enqueue('dare_1', 'file:///clip.mp4')
+    await h.queue.idle()
+    const failed = h.queue.getJobs()[0]
+    assert.equal(failed.phase, 'failed')
+    assert.equal(failed.fatal, false)
+
+    h.queue.retry(failed.id)
+    await h.queue.idle()
+    assert.equal(h.calls.filter((c) => c === 'uploaded').length, 1)
+    assert.equal(h.queue.getJobs()[0].phase, 'done')
+  })
+
+  it('keeps a server-side processing FAILED retryable with a fresh attempt, but REJECTED is final', async () => {
+    let status: Attempt['clip']['status'] = 'FAILED'
+    const h = harness({ getAttempt: async () => attempt(status, status === 'FAILED' ? 'FAILED' : 'PROCESSING') })
+    h.queue.enqueue('dare_1', 'file:///clip.mp4')
+    await h.queue.idle()
+    let j = h.queue.getJobs()[0]
+    assert.equal(j.phase, 'failed')
+    assert.equal(j.fatal, false)
+    assert.equal(j.attemptId, null)
+
+    status = 'REJECTED'
+    h.queue.retry(j.id)
+    await h.queue.idle()
+    j = h.queue.getJobs()[0]
+    assert.equal(j.fatal, true)
+    assert.equal(h.calls.filter((c) => c === 'start').length, 2)
+  })
+
+  it('treats 408 as transient', () => {
+    assert.equal(isRetryable(new ApiError({ status: 408, code: 'HTTP_ERROR', message: 'x' })), true)
+  })
+
+  it('deletes the local clip when polling gives up, since the server has the video', async () => {
+    const h = harness({ getAttempt: async () => attempt('PROCESSING') })
+    h.queue.enqueue('dare_1', 'file:///clip.mp4')
+    await h.queue.idle()
+    assert.equal(h.queue.getJobs()[0].phase, 'done')
+    assert.ok(h.calls.includes('discard'))
+  })
+})
