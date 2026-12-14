@@ -24,7 +24,8 @@ npm install                          # from the repo root
 docker compose up db -d              # Postgres on 127.0.0.1:5432 (see docker-compose.yml)
 npx prisma generate                  # generates @prisma/client from prisma/schema.prisma (shared with Next.js)
 npx prisma migrate deploy            # DATABASE_URL must point at the database
-npm run seed:campuses -w @wato/api   # idempotent: UConn + McGill (prisma/seed.ts is not touched)
+npm run seed:campuses -w @wato/api   # idempotent: UConn + McGill (safe in production)
+npm run seed:demo -w @wato/api       # dev only: fake UConn users, groups, dares, clips, feed (see below)
 npm run dev:api                      # port 4000, console email provider (codes are printed to stdout)
 ```
 
@@ -339,3 +340,18 @@ poster keys.
   v2 account can still log in through the old backend.
 - Legacy accounts are matched by case-insensitive email (`mode: insensitive`, no functional index yet).
 - Redis is covered by the fallback unit tests and the shared limiter logic, but there is no test against a real Redis.
+
+## Demo seed (development only)
+
+`npm run seed:demo -w @wato/api` (also `npm run db:seed`) upserts a small fake UConn campus: 12 users
+(`<name>.demo@example.edu`, usernames `demo_<name>`), friendships in every state, a block, four dorm/club-style groups
+(`demo-*` slugs) and 14 dares built from the template library (plus one custom dare) in every state: pending, accepted,
+declined, completed, expired, awaiting confirmation, plus a disputed and a still-processing clip. Clips use fixture
+stream uids (`seed-stream-*`) that the fake video provider turns into placeholder playback URLs, so the feed is populated.
+
+- Idempotent: every row has a deterministic id, email or slug; reruns update in place and refresh the relative dates.
+- Refuses to run when `NODE_ENV=production`.
+- Needs `DATABASE_URL`. All demo accounts share one password: `DEMO_PASSWORD` (min 12 chars) if set, otherwise a random one
+  that is printed once. No password literal lives in the repo.
+- Tested by `tests/unit/seed-demo.test.ts` (policy, production guard) and `tests/integration/seed-demo.test.ts`
+  (runs the seed twice against the CI Postgres, checks idempotency, states and feed visibility, then removes its rows).

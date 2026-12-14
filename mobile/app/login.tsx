@@ -1,109 +1,76 @@
 import { useState } from 'react'
-import { Alert, StyleSheet, Text, View } from 'react-native'
 import { router } from 'expo-router'
+import { loginRequestSchema } from '@wato/contracts'
+import { SocialButtons } from '../components/auth/social-buttons'
+import { ScreenShell } from '../components/screen-shell'
 import { Button } from '../components/ui/button'
-import { Input } from '../components/ui/input'
-import { Screen } from '../components/ui/screen'
-import { useTheme } from '../hooks/use-theme'
-import { setItemAsync } from '../lib/storage'
-import { mobileLogin } from '../lib/api'
-import { type AppColors, radius, spacing, typography } from '../constants/theme'
+import { TextField } from '../components/ui/text-field'
+import { describeError, isApiError } from '../lib/api-v2/errors'
+import { auth } from '../lib/auth/runtime'
+import { pendingRegistration } from '../lib/auth/pending'
+import { haptic } from '../theme/haptics'
 
 export default function LoginScreen() {
-  const { colors } = useTheme()
-  const [email, setEmail] = useState('demo1@test.com')
-  const [password, setPassword] = useState('password123')
-  const [loading, setLoading] = useState(false)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | undefined>()
+  const [busy, setBusy] = useState(false)
 
-  const handleLogin = async () => {
-    setLoading(true)
+  async function submit() {
+    const parsed = loginRequestSchema.safeParse({ email: email.trim(), password })
+    if (!parsed.success) {
+      haptic.warn()
+      setError('Enter your email and password.')
+      return
+    }
+    setBusy(true)
+    setError(undefined)
     try {
-      const data = await mobileLogin(email.trim(), password)
-      await setItemAsync('accessToken', data.accessToken)
-      await setItemAsync('refreshToken', data.refreshToken)
-      await setItemAsync('onboardingDone', 'true')
-      router.replace('/')
-    } catch {
-      Alert.alert('Login failed', 'Check your email and password, and that the API is running.')
+      await auth.login(parsed.data.email, password)
+      haptic.post()
+      // The auth gate moves us to the app once the session is set.
+    } catch (e) {
+      haptic.error()
+      if (isApiError(e) && e.code === 'EMAIL_NOT_VERIFIED') {
+        pendingRegistration.set({ email: parsed.data.email, password })
+        router.push('/verify-email')
+        return
+      }
+      setError(isApiError(e) && e.status === 401 ? 'Wrong email or password.' : describeError(e))
     } finally {
-      setLoading(false)
+      setBusy(false)
     }
   }
 
-  const styles = makeStyles(colors)
-
   return (
-    <Screen scroll>
-      <View style={styles.hero}>
-        <View style={styles.logoMark}>
-          <Text style={styles.logoIcon}>⚡</Text>
-        </View>
-        <Text style={styles.title}>Wato</Text>
-        <Text style={styles.subtitle}>Complete challenges. Earn points. Prove it.</Text>
-      </View>
-
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Sign in</Text>
-        <Input
-          label="Email"
-          placeholder="you@example.com"
-          autoCapitalize="none"
-          keyboardType="email-address"
-          autoComplete="email"
-          value={email}
-          onChangeText={setEmail}
-        />
-        <Input
-          label="Password"
-          placeholder="••••••••"
-          secureTextEntry
-          autoComplete="password"
-          value={password}
-          onChangeText={setPassword}
-        />
-        <Button label="Sign in" onPress={handleLogin} loading={loading} />
-      </View>
-    </Screen>
+    <ScreenShell
+      back
+      title="Welcome back"
+      footer={<Button label="Log in" size="lg" fullWidth loading={busy} onPress={submit} />}
+    >
+      <TextField
+        label="Email"
+        icon="mail-outline"
+        value={email}
+        onChangeText={setEmail}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoComplete="email"
+        textContentType="emailAddress"
+      />
+      <TextField
+        label="Password"
+        icon="lock-closed-outline"
+        value={password}
+        onChangeText={setPassword}
+        secureTextEntry
+        autoComplete="current-password"
+        textContentType="password"
+        error={error}
+        onSubmitEditing={submit}
+      />
+      <SocialButtons />
+      <Button label="New here? Create an account" variant="ghost" fullWidth onPress={() => router.replace('/signup')} />
+    </ScreenShell>
   )
-}
-
-function makeStyles(colors: AppColors) {
-  return StyleSheet.create({
-    hero: {
-      alignItems: 'center',
-      paddingTop: spacing.xl,
-      paddingBottom: spacing.lg,
-    },
-    logoMark: {
-      width: 56,
-      height: 56,
-      borderRadius: 16,
-      backgroundColor: colors.primary,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginBottom: spacing.md,
-    },
-    logoIcon: { fontSize: 28 },
-    title: { ...typography.title, color: colors.foreground },
-    subtitle: {
-      ...typography.caption,
-      color: colors.mutedForeground,
-      textAlign: 'center',
-      marginTop: 6,
-      maxWidth: 280,
-    },
-    card: {
-      backgroundColor: colors.card,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: colors.border,
-      padding: spacing.lg,
-    },
-    cardTitle: {
-      ...typography.heading,
-      fontSize: 20,
-      color: colors.foreground,
-      marginBottom: spacing.md,
-    },
-  })
 }

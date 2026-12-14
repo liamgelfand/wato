@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Appearance } from 'react-native'
-import { getItemAsync, setItemAsync } from '../lib/storage'
+import { getItemAsync, setItemAsync } from '../lib/preferences'
 import { darkAppColors, lightAppColors, type AppColors } from './colors'
 
 export type ThemeMode = 'system' | 'light' | 'dark'
