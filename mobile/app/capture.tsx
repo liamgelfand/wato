@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState, Linking, StyleSheet, View } from 'react-native'
-import { router } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { CameraView, useCameraPermissions, useMicrophonePermissions, type CameraType } from 'expo-camera'
 import { VideoView, useVideoPlayer } from 'expo-video'
@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { RecordButton } from '../components/capture/record-button'
 import { Button } from '../components/ui/button'
 import { Chip } from '../components/ui/chip'
+import { Skeleton } from '../components/ui/skeleton'
 import { EmptyState } from '../components/ui/empty-state'
 import { IconButton } from '../components/ui/icon-button'
 import { Text } from '../components/ui/text'
@@ -16,19 +17,56 @@ import { useToast } from '../components/ui/toast'
 import { useTheme } from '../theme/use-theme'
 import { spacing } from '../theme/layout'
 import { haptic } from '../theme/haptics'
+import { usePaged } from '../hooks/use-resource'
+import type { Dare } from '../lib/api-v2/endpoints'
+import { api } from '../lib/auth/runtime'
+import { MAX_CLIP_SECONDS, MIN_CLIP_SECONDS, RECORD_BITRATE, RECORD_QUALITY, formatClock, isLongEnough } from '../lib/dares/clip-limits'
+import { canFilm } from '../lib/dares/dare-view'
+import { persistClip, uploadQueue } from '../lib/dares/upload-platform'
 
-const MAX_SECONDS = 30
-const MIN_SECONDS = 1
+const MAX_SECONDS = MAX_CLIP_SECONDS
 const COUNTDOWN_FROM = 3
 
 type Phase = 'ready' | 'countdown' | 'recording' | 'review'
 
-function formatClock(seconds: number) {
-  const s = Math.min(MAX_SECONDS, Math.floor(seconds))
-  return `0:${String(s).padStart(2, '0')}`
+/** Pick which accepted dare this clip answers (only when the camera was opened without one). */
+function DarePicker({ value, onChange }: { value: string | null; onChange: (id: string | null) => void }) {
+  const list = usePaged((cursor) => api.dares.list('received', cursor), [])
+  const filmable = list.items.filter((d: Dare) => canFilm(d) && d.myResponse === 'ACCEPTED' && !d.myAttemptId)
+  if (list.loading && !list.items.length) return <Skeleton width="100%" height={36} />
+  if (!filmable.length) {
+    return (
+      <Text variant="caption" tone="onVideoMuted">
+        Accept a dare first, then film it.
+      </Text>
+    )
+  }
+  return (
+    <View style={styles.pickRow}>
+      {filmable.map((d: Dare) => (
+        <Chip key={d.id} label={d.title} selected={value === d.id} onPress={() => onChange(d.id)} />
+      ))}
+    </View>
+  )
 }
 
-function Review({ uri, onRetake, onPost, posting }: { uri: string; onRetake: () => void; onPost: () => void; posting: boolean }) {
+function Review({
+  uri,
+  onRetake,
+  onPost,
+  posting,
+  dareId,
+  onPickDare,
+  needsPick,
+}: {
+  uri: string
+  onRetake: () => void
+  onPost: () => void
+  posting: boolean
+  dareId: string | null
+  onPickDare: (id: string | null) => void
+  needsPick: boolean
+}) {
   const insets = useSafeAreaInsets()
   const player = useVideoPlayer(uri, (p) => {
     p.loop = true
@@ -39,14 +77,19 @@ function Review({ uri, onRetake, onPost, posting }: { uri: string; onRetake: () 
     <View style={styles.fill}>
       <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />
       <View style={[styles.reviewBar, { paddingBottom: insets.bottom + spacing.md }]}>
+        {needsPick ? <DarePicker value={dareId} onChange={onPickDare} /> : null}
+        <View style={styles.reviewButtons}>
         <Button label="Retake" variant="secondary" icon="refresh" onPress={onRetake} disabled={posting} style={styles.reviewButton} />
-        <Button label="Post" icon="paper-plane" loading={posting} onPress={onPost} style={styles.reviewButton} />
+        <Button label="Post" icon="paper-plane" loading={posting} disabled={!dareId} onPress={onPost} style={styles.reviewButton} />
+        </View>
       </View>
     </View>
   )
 }
 
 export default function CaptureScreen() {
+  const params = useLocalSearchParams<{ dareId?: string }>()
+  const [pickedDare, setPickedDare] = useState<string | null>(params.dareId ? String(params.dareId) : null)
   const { colors, isDark } = useTheme()
   const insets = useSafeAreaInsets()
   const toast = useToast()
@@ -64,6 +107,7 @@ export default function CaptureScreen() {
   const [posting, setPosting] = useState(false)
   const startedAt = useRef(0)
   const cancelled = useRef(false)
+  const isRecording = useRef(false)
 
   // Ask for the mic once the camera is allowed; recording still works muted without it.
   useEffect(() => {
@@ -89,14 +133,17 @@ export default function CaptureScreen() {
     if (!cameraRef.current) return
     haptic.record()
     startedAt.current = Date.now()
+    isRecording.current = true
     setElapsed(0)
     setPhase('recording')
     try {
-      const result = await cameraRef.current.recordAsync({ maxDuration: MAX_SECONDS })
+      // On-device compression: capped resolution and bitrate keep the file small enough to upload on campus wifi.
+      const result = await cameraRef.current.recordAsync({ maxDuration: MAX_SECONDS, codec: 'avc1' })
+      isRecording.current = false
       if (cancelled.current) return
       const seconds = (Date.now() - startedAt.current) / 1000
-      if (!result?.uri || seconds < MIN_SECONDS) {
-        toast.show({ message: 'Too short — hold it a little longer', tone: 'error' })
+      if (!result?.uri || !isLongEnough(seconds)) {
+        toast.show({ message: `Too short. Hold for at least ${MIN_CLIP_SECONDS}s`, tone: 'error' })
         setPhase('ready')
         return
       }
@@ -104,6 +151,7 @@ export default function CaptureScreen() {
       setUri(result.uri)
       setPhase('review')
     } catch {
+      isRecording.current = false
       if (cancelled.current) return
       toast.show({ message: "Couldn't record. Try again.", tone: 'error' })
       setPhase('ready')
@@ -141,13 +189,21 @@ export default function CaptureScreen() {
     }
   }
 
+  // Post never blocks on the network: the clip is saved and handed to the background upload queue.
   const onPost = async () => {
+    if (!uri || !pickedDare) return
     setPosting(true)
-    // Prototype: no upload yet. Simulate the round trip, then go back with a toast.
-    await new Promise((r) => setTimeout(r, 600))
-    haptic.post()
-    router.back()
-    toast.show({ message: 'Posted to your group', tone: 'success' })
+    try {
+      const saved = await persistClip(uri)
+      uploadQueue.enqueue(pickedDare, saved)
+      haptic.post()
+      router.back()
+      toast.show({ message: 'Uploading in the background', tone: 'success' })
+    } catch {
+      haptic.error()
+      toast.show({ message: "Couldn't save that clip. Try again.", tone: 'error' })
+      setPosting(false)
+    }
   }
 
   const close = () => {
@@ -189,6 +245,9 @@ export default function CaptureScreen() {
           uri={uri}
           posting={posting}
           onPost={onPost}
+          dareId={pickedDare}
+          onPickDare={setPickedDare}
+          needsPick={!params.dareId}
           onRetake={() => {
             haptic.select()
             setUri(null)
@@ -213,6 +272,8 @@ export default function CaptureScreen() {
         style={StyleSheet.absoluteFill}
         facing={facing}
         mode="video"
+        videoQuality={RECORD_QUALITY}
+        videoBitrate={RECORD_BITRATE}
         mute={!mic?.granted}
         enableTorch={torch && facing === 'back'}
         onCameraReady={() => setCameraReady(true)}
@@ -251,7 +312,18 @@ export default function CaptureScreen() {
             <Chip label="3s timer" icon="timer-outline" selected={timerOn} onPress={() => setTimerOn((t) => !t)} />
           ) : null}
         </View>
-        <RecordButton recording={recording} maxSeconds={MAX_SECONDS} disabled={!cameraReady} onPress={onRecordPress} />
+        <RecordButton
+          recording={recording}
+          maxSeconds={MAX_SECONDS}
+          disabled={!cameraReady}
+          onPress={onRecordPress}
+          onHoldStart={() => {
+            if (phase === 'ready') void startRecording()
+          }}
+          onHoldEnd={() => {
+            if (isRecording.current) cameraRef.current?.stopRecording()
+          }}
+        />
         <View style={[styles.side, styles.sideEnd]}>
           <IconButton
             variant="video"
@@ -316,8 +388,9 @@ const styles = StyleSheet.create({
     left: spacing.md,
     right: spacing.md,
     bottom: 0,
-    flexDirection: 'row',
     gap: spacing.sm + 4,
   },
+  reviewButtons: { flexDirection: 'row', gap: spacing.sm + 4 },
+  pickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   reviewButton: { flex: 1 },
 })

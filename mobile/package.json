@@ -12,7 +12,7 @@
     "submit": "eas submit",
     "typecheck": "tsc --noEmit",
     "check:contrast": "node scripts/check-contrast.mjs",
-    "test": "tsx --test lib/api-v2/*.test.ts lib/auth/*.test.ts lib/*.test.ts"
+    "test": "tsx --test lib/api-v2/*.test.ts lib/auth/*.test.ts lib/dares/*.test.ts lib/*.test.ts"
   },
   "dependencies": {
     "@expo-google-fonts/bricolage-grotesque": "^0.4.2",
