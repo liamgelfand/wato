@@ -16,6 +16,7 @@ import {
   BricolageGrotesque_800ExtraBold,
 } from '@expo-google-fonts/bricolage-grotesque'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import { AuthGate } from '../components/auth/auth-provider'
 import { DeviceFrame } from '../components/device-frame'
 import { ToastProvider } from '../components/ui/toast'
 import { ThemeProvider, useTheme } from '../theme/use-theme'
@@ -36,7 +37,17 @@ function AppShell() {
       >
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="login" />
-        <Stack.Screen name="onboarding" />
+        <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
+        <Stack.Screen name="signup" />
+        <Stack.Screen name="verify-email" />
+        <Stack.Screen name="age-confirm" options={{ gestureEnabled: false }} />
+        <Stack.Screen name="edu-verify" />
+        <Stack.Screen name="people/index" />
+        <Stack.Screen name="people/blocked" />
+        <Stack.Screen name="user/[username]" />
+        <Stack.Screen name="groups/new" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="groups/join" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="groups/[id]" />
         <Stack.Screen name="create" options={{ presentation: 'modal' }} />
         <Stack.Screen
           name="capture"
@@ -88,7 +99,9 @@ export default function RootLayout() {
         <ThemeProvider>
           <ToastProvider>
             <DeviceFrame>
-              <AppShell />
+              <AuthGate>
+                <AppShell />
+              </AuthGate>
             </DeviceFrame>
           </ToastProvider>
         </ThemeProvider>
