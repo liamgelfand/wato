@@ -1,6 +1,6 @@
 # Wato v2 API (`apps/api`)
 
-Step 3 of the Wato v2 plan: database layer, auth, users, friends, blocks and groups for the standalone
+Steps 3 and 4 of the Wato v2 plan: database layer, auth, users, friends, blocks, groups, then dares, clips and the feed for the standalone
 Fastify API. The mobile app is unchanged and share the same Postgres
 schema (`prisma/schema.prisma`, the single source of truth).
 
@@ -11,6 +11,7 @@ schema (`prisma/schema.prisma`, the single source of truth).
 - [Running the tests](#running-the-tests)
 - [Conventions](#conventions)
 - [Route table](#route-table)
+- [Dares, clips and the feed](#dares-clips-and-the-feed-step-4)
 - [Auth design](#auth-design)
 - [Database changes](#database-changes)
 - [Security review lessons applied](#security-review-lessons-applied)
@@ -55,6 +56,12 @@ values. Names and safe placeholders only; there is deliberately no `.env.example
 | `GOOGLE_CLIENT_IDS` | for Google sign-in | Comma-separated OAuth client ids (iOS, Android, web) | `1234-abc.apps.googleusercontent.com` |
 | `EMAIL_PROVIDER` | no | `console` (dev only, rejected in production) or `resend` | `console` |
 | `RESEND_API_KEY`, `EMAIL_FROM` | with `resend` | Resend API key and sender | `re_xxx`, `Wato <no-reply@example.com>` |
+| `MEDIA_PROVIDER` | no | `fake` (in-memory Stream + R2, dev/test only, rejected in production) or `cloudflare` | `fake` |
+| `CLIP_MAX_SECONDS` | no | Longest clip, 30 to 60. Enforced by Stream at upload and re-checked from the webhook duration | `60` |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_STREAM_API_TOKEN`, `STREAM_CUSTOMER_CODE` | with `cloudflare` | Stream account, API token (Stream edit) and `customer-<code>` subdomain | account id, token, code |
+| `STREAM_SIGNING_KEY_ID`, `STREAM_SIGNING_KEY_JWK` | with `cloudflare` | Stream signing key id and its private JWK (base64 of the JSON); playback URLs are signed locally and expire after 1 hour | key id, base64 JWK |
+| `STREAM_WEBHOOK_SECRET` | with `cloudflare` (min 16 chars) | HMAC secret for `POST /webhooks/stream`. Without it the route answers 503 | random string |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | with `cloudflare` | R2 S3 credentials and the private bucket (poster images) | key id, secret, bucket name |
 
 In production the API additionally rejects secrets that look like placeholders (`change-me`, `example`, ...).
 A provider whose client id list is empty rejects every token for that provider.
@@ -158,6 +165,21 @@ Generated from the route registry (`app.routeTable`); a unit test fails if a rou
 | `POST /groups/:id/invites` | adult | Create an invite link token (ADMIN+). The token is shown once | 201 | invite-create-user: 30/3600s per user |
 | `GET /groups/:id/invites` | adult | Active invites (ADMIN+); tokens are never returned again | 200 | - |
 | `DELETE /groups/:id/invites/:inviteId` | adult | Revoke an invite (ADMIN+) | 204 | - |
+| `GET /dares/templates` | adult | Dare template library (optionally by category) | 200 | - |
+| `POST /dares` | adult | Dare a friend or a group (template or custom text; the dare policy is enforced) | 201 | dare-create-user: 30/3600s per user; dare-create-ip: 120/3600s per ip |
+| `GET /dares` | adult | Dares you received (direct and in your groups) or sent (paginated) | 200 | - |
+| `GET /dares/:id` | adult | One dare (giver, target or group member; 404 otherwise or if blocked) | 200 | - |
+| `POST /dares/:id/accept` | adult | Accept a dare sent to you (private; nobody is notified of declines) | 200 | dare-respond-user: 120/3600s per user |
+| `POST /dares/:id/decline` | adult | Decline a dare sent to you. No public penalty: not shown in feeds, groups or points | 204 | dare-respond-user: 120/3600s per user |
+| `DELETE /dares/:id` | adult | Cancel a dare you gave (while it is open) | 204 | - |
+| `POST /dares/:id/attempts` | adult | Start an attempt: returns a Stream direct upload URL (and an R2 presigned poster URL) | 201 | attempt-create-user: 20/3600s per user; attempt-create-ip: 100/3600s per ip |
+| `GET /attempts/:id` | adult | An attempt and its processing status (yours, one in your feed, or on a dare you gave) | 200 | - |
+| `POST /attempts/:id/uploaded` | adult | Tell the API the upload(s) finished: verifies the poster in R2 and marks the clip as processing | 200 | attempt-uploaded-user: 60/3600s per user |
+| `POST /attempts/:id/confirm` | adult | Dare-giver confirms a group-dare clip | 200 | attempt-decide-user: 200/3600s per user |
+| `POST /attempts/:id/dispute` | adult | Dare-giver disputes a group-dare clip (hides it from feeds; the completer can appeal in a later step) | 200 | attempt-decide-user: 200/3600s per user |
+| `DELETE /attempts/:id` | adult | Delete your own attempt and its video | 204 | - |
+| `GET /feed` | adult | Posted clips from friends and your groups, newest first (block-aware, cursor paginated) | 200 | feed-user: 240/60s per user |
+| `POST /webhooks/stream` | public | Cloudflare Stream webhook (HMAC signature verified; replays outside 5 minutes rejected) | 204 | webhook-stream-ip: 600/60s per ip |
 | `GET /health` | public | Liveness | 200 | global per-IP |
 
 Request/response shapes live in `packages/contracts/src` (`auth.ts`, `user.ts`, `friend.ts`, `group.ts`, `common.ts`).
@@ -210,6 +232,59 @@ sessions, removes friendships, and hands owned groups to the next member (or del
 and cannot log in. `src/jobs/purge-deleted-users.ts` is the purge stub (hard delete after 30 days); it is not scheduled.
 Password reset emails a code (`/auth/password/forgot`, always `202`) and `/auth/password/reset` sets the password and revokes all sessions.
 
+## Dares, clips and the feed (step 4)
+
+**Dares.** `POST /dares` targets a friend (`{type:"USER"}`, accepted friends only) or a group you are an active member of
+(`{type:"GROUP"}`), with either a `templateId` from `GET /dares/templates` or custom `title`/`description`/`category`
+(`FUNNY FITNESS SKILL CREATIVE FOOD SOCIAL OUTDOORS`) and `expiresInHours` (1 to 168, default 48). Non-friends, blocked and
+unknown users, and groups you are not in, all answer `404`. Expiry is derived: a stored `OPEN` dare past `expiresAt` reads as
+`EXPIRED`, and accepting, declining or attempting it is `409 DARE_CLOSED`. A direct dare becomes `COMPLETED` when the clip is posted;
+a group dare stays open for any number of completers. The giver may cancel an open dare (`DELETE`).
+
+**Accept / decline, no public penalty.** A response is a private `DareResponse` row. Declines never appear in feeds, groups,
+notifications or points; only the decliner sees `myResponse`, and the giver of a *direct* dare sees `targetResponse` (the giver of a
+group dare never learns who declined). A decline can be reversed with accept while the dare is open, and is refused once you
+started an attempt.
+
+**Dare policy** (`src/services/dare-policy.ts`, applied to the final text of every dare, templates included). Banned categories:
+`ILLEGAL`, `DANGEROUS`, `SEXUAL`, `HAZING`, `ALCOHOL_CHUGGING` (any alcohol or drug consumption), `NON_CONSENTING` (strangers,
+filming or touching people without their agreement). Violations are `422 DARE_POLICY_VIOLATION` with the category names in `details`
+and never the submitted text. It is a deterministic, conservative keyword layer (accents, leetspeak and spaced-out letters are
+folded) and is only the first line of defence: reports, takedown and an AI screen are later steps. `DARE_TEMPLATES` (25 curated
+dares, all categories) is covered by a test that every template passes the policy.
+
+**Attempts and the video pipeline.**
+1. `POST /dares/:id/attempts` (optional `poster: {contentType: image/jpeg|image/webp, bytes <= 512 KiB}`) creates the attempt
+   (`UPLOADING`) and returns a one-time Cloudflare Stream **direct upload** URL (POST multipart `file`, valid 30 minutes, capped
+   at `CLIP_MAX_SECONDS`) and, if asked, an **R2 presigned PUT** for the poster at a server-generated random key (content type and
+   length are signed). An unfinished or `FAILED` attempt is restarted with a new slot (the old video is deleted); otherwise `409 ALREADY_ATTEMPTED`.
+2. `POST /attempts/:id/uploaded` verifies the poster object (existence, type, size; otherwise it is dropped and deleted) and moves
+   the clip to `PROCESSING`.
+3. Stream calls `POST /webhooks/stream`. The `Webhook-Signature: time=<unix>,sig1=<hex>` HMAC-SHA256 over `time.rawBody` is verified
+   in constant time with a 5 minute replay window (`401` otherwise; the raw body is kept by the JSON parser for this). `ready`
+   moves the clip to `READY` and posts the attempt; `error` fails it; a reported duration over the cap rejects the clip
+   (`CLIP_TOO_LONG`) and deletes the video. Every transition is a compare-and-set on the clip status, so duplicate, replayed or
+   out-of-order events are no-ops, and unknown video ids are ignored with `204`.
+4. `GET /attempts/:id` reports `status` (`UPLOADING PROCESSING PENDING_CONFIRMATION CONFIRMED DISPUTED FAILED`) and `clip.status`
+   (`AWAITING_UPLOAD PROCESSING READY FAILED REJECTED`). Signed playback URLs (HLS, thumbnail, poster; 1 hour) are only returned for
+   `READY` clips the caller may see. Videos require signed URLs, so there are no public media links.
+
+**Confirmation.** Direct-dare clips are `CONFIRMED` on posting. Group-dare clips are `PENDING_CONFIRMATION` (visible to the group)
+until the dare-giver calls `/confirm`, or `/dispute` with a reason code (`DISPUTED`: hidden from feeds, still visible to the
+completer and the giver). Only the giver can decide, once; everyone else gets `404`. The completer's appeal is a later step.
+
+**Feed.** `GET /feed?scope=all|friends|groups&groupId=&limit=&cursor=`, newest posted first, cursor = last item id, limit max 50.
+`friends`: clips on direct dares by you or your accepted friends. `groups`: clips on group dares in groups you are an active member
+of (`groupId` narrows to one, `404` if you are not a member). `all` adds clips on dares you gave. Authors and dare-givers who
+blocked or are blocked by you, deleted users, and clips that are not `READY` or are `DISPUTED`/`FAILED` are excluded. A direct dare
+clip is therefore visible to the author's friends (the dare text is part of it).
+
+**Media providers.** `src/services/media` defines `VideoProvider` and `ObjectStorage`; `FakeVideoProvider` / `FakeObjectStorage`
+are in-memory (used by every test and by `MEDIA_PROVIDER=fake`), and `CloudflareStream` / `CloudflareR2` (hand-written SigV4
+presigning, no SDK) are the real ones. The Cloudflare implementations are unit tested only for request signing and are **not
+exercised against live Cloudflare** in CI; verify them in a staging account before launch. With the fake provider locally, finish a
+clip by sending a correctly signed webhook yourself (see `signWebhook` in `src/services/media/webhook.ts`).
+
 ## Database changes
 
 Migration `prisma/migrations/20261213000000_v2_api_auth_groups` is additive: new enums and tables (`Campus`,
@@ -221,6 +296,11 @@ Migration `prisma/migrations/20261213000000_v2_api_auth_groups` is additive: new
 `Group.campusId` is `RESTRICT` (a campus with groups cannot be deleted); user-owned rows cascade; `Group.createdById`
 and `GroupInvite.createdById` are `SET NULL`. Seed the campuses with `npm run seed:campuses -w @wato/api`.
 The existing `Team`/`TeamMember` models are untouched; `Group` is the v2 concept.
+
+Migration `prisma/migrations/20261214000000_v2_dares_attempts_clips` is additive (new enums and tables only, no existing table is
+touched): `Dare`, `DareResponse`, `DareAttempt`, `Clip`. They are separate from the legacy `Challenge`/`Attempt` models, which the
+old backend still owns; `DareAttempt` holds the v2 status (`pending/confirmed/disputed`) and `Clip` the video asset id, duration and
+poster keys.
 
 ## Security review lessons applied
 
@@ -241,6 +321,10 @@ The existing `Team`/`TeamMember` models are untouched; `Group` is the v2 concept
 
 ## Not done / follow-ups
 
+- **Dares/clips follow-ups**: reactions, comments, realtime, notifications (push on dare received) and jury/reports/appeals are later steps.
+  Orphaned uploads (an abandoned Stream slot or poster) are only cleaned when an attempt is restarted or deleted; a sweeper job is needed.
+  Capture-integrity fields (duplicate-file hashing, capture timestamps) and the per-campus weekly drop are not built. Points are not
+  awarded yet. The spec's 10 to 30 second clip length is configurable down to 30 seconds (`CLIP_MAX_SECONDS`) but the minimum is not enforced.
 - **Avatar upload**: `POST /users/me/avatar/upload-url` returns `501`. Design: presigned PUT to a private bucket with
   server-generated random keys, size cap and content-type allow-list, magic-byte check on confirm, short-lived signed GET URLs.
 - **Server-issued nonces**: the nonce is client generated and checked against the token (it binds the token to the client

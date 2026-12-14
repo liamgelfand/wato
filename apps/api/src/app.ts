@@ -9,17 +9,26 @@ import { Router, type AppContext, type RouteInfo } from './lib/router.js'
 import { securityPlugin } from './plugins/security.js'
 import { authRoutes } from './routes/auth.js'
 import { blockRoutes, friendRoutes } from './routes/friends.js'
+import { attemptRoutes } from './routes/attempts.js'
+import { dareRoutes } from './routes/dares.js'
+import { feedRoutes } from './routes/feed.js'
 import { groupRoutes } from './routes/groups.js'
 import { healthRoutes } from './routes/health.js'
 import { userRoutes } from './routes/users.js'
+import { webhookRoutes } from './routes/webhooks.js'
 import { AccessTokens } from './services/access-token.js'
 import { createEmailSender, type EmailSender } from './services/email.js'
+import { createMedia, type Media } from './services/media/index.js'
 import { JwksOidcVerifier, type OidcVerifier } from './services/oidc.js'
 import { Passwords } from './services/passwords.js'
 
 declare module 'fastify' {
   interface FastifyInstance {
     routeTable: RouteInfo[]
+  }
+  interface FastifyRequest {
+    /** Raw JSON body, kept for webhook signature verification. */
+    rawBody?: string
   }
 }
 
@@ -28,6 +37,7 @@ export interface AppDeps {
   db?: Db
   email?: EmailSender
   oidc?: OidcVerifier
+  media?: Media
   rateStore?: RateStore
   now?: () => Date
   logStream?: Writable
@@ -82,7 +92,8 @@ export async function buildApp(env: Env, deps: AppDeps = {}): Promise<FastifyIns
   })
 
   // Tolerate empty bodies on JSON POSTs (e.g. logout) while still rejecting malformed JSON.
-  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
+    req.rawBody = body as string
     if (body === '') return done(null, undefined)
     try {
       done(null, JSON.parse(body as string))
@@ -112,6 +123,7 @@ export async function buildApp(env: Env, deps: AppDeps = {}): Promise<FastifyIns
     oidc: deps.oidc ?? new JwksOidcVerifier(env),
     tokens: new AccessTokens(env),
     passwords: new Passwords(env.BCRYPT_COST),
+    media: deps.media ?? createMedia(env),
     now: deps.now ?? (() => new Date()),
   }
 
@@ -124,6 +136,10 @@ export async function buildApp(env: Env, deps: AppDeps = {}): Promise<FastifyIns
   friendRoutes(router)
   blockRoutes(router)
   groupRoutes(router)
+  dareRoutes(router)
+  attemptRoutes(router)
+  feedRoutes(router)
+  webhookRoutes(router)
   app.decorate('routeTable', router.table)
 
   app.addHook('onClose', async () => {

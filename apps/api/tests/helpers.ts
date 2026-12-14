@@ -8,6 +8,7 @@ import { loadEnv, type Env } from '../src/config/env.js'
 import { sha256Hex } from '../src/lib/crypto.js'
 import { createDb } from '../src/lib/db.js'
 import { AccessTokens } from '../src/services/access-token.js'
+import { FakeObjectStorage, FakeVideoProvider } from '../src/services/media/fake.js'
 import type { EmailMessage, EmailSender } from '../src/services/email.js'
 import { JwksOidcVerifier } from '../src/services/oidc.js'
 
@@ -38,6 +39,7 @@ export function testEnv(overrides: Record<string, string> = {}): Env {
     DATABASE_URL: process.env.TEST_DATABASE_URL ?? dbUrl('unused', 'unused', '127.0.0.1:1', 'unused'),
     JWT_ACCESS_SECRET: fakeSecret('access'),
     CODE_HASH_SECRET: fakeSecret('code'),
+    STREAM_WEBHOOK_SECRET: fakeSecret('hook'),
     BCRYPT_COST: '4',
     RATE_LIMIT_MAX: '100000',
     // One proxy hop, so tests choose the client IP with x-forwarded-for (see randomIp).
@@ -112,6 +114,8 @@ export interface TestApp {
   /** Set `now` to freeze/shift the API's clock; null follows real time. */
   clock: { now: Date | null }
   logs: string[]
+  video: FakeVideoProvider
+  storage: FakeObjectStorage
   close(): Promise<void>
 }
 
@@ -122,6 +126,8 @@ export async function createTestApp(overrides: Record<string, string> = {}, deps
   const apple = await providerKeys('https://appleid.apple.com', 'com.wato.ios')
   const google = await providerKeys('https://accounts.google.com', 'google-ios-client')
   const clock: TestApp['clock'] = { now: null }
+  const video = new FakeVideoProvider()
+  const storage = new FakeObjectStorage()
   const logs: string[] = []
   const logStream = new Writable({
     write(chunk, _enc, cb) {
@@ -137,6 +143,7 @@ export async function createTestApp(overrides: Record<string, string> = {}, deps
       oidc: new JwksOidcVerifier(env, { APPLE: apple.jwks, GOOGLE: google.jwks }),
       now: () => (clock.now ? new Date(clock.now) : new Date()),
       logStream,
+      media: { video, storage },
       ...deps,
     },
   )
@@ -150,6 +157,8 @@ export async function createTestApp(overrides: Record<string, string> = {}, deps
     db: database.prisma,
     clock,
     logs,
+    video,
+    storage,
     async close() {
       await app.close()
       await database.close()
