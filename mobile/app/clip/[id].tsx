@@ -1,12 +1,15 @@
 import { useState } from 'react'
-import { View, useWindowDimensions } from 'react-native'
+import { StyleSheet, View, useWindowDimensions } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useCurrentUser } from '../../components/auth/auth-provider'
 import { ClipCard } from '../../components/feed/clip-card'
 import { useClipActions } from '../../components/feed/clip-actions'
+import { ClipComments, ClipReactions } from '../../components/social/clip-social'
 import { ErrorState } from '../../components/state-views'
 import { EmptyState } from '../../components/ui/empty-state'
+import { IconButton } from '../../components/ui/icon-button'
+import { Sheet } from '../../components/ui/sheet'
 import { Skeleton } from '../../components/ui/skeleton'
 import { useResource } from '../../hooks/use-resource'
 import { useScreenFocused } from '../../hooks/use-screen-focused'
@@ -22,6 +25,7 @@ export default function ClipDetailScreen() {
   const focused = useScreenFocused()
   const me = useCurrentUser()
   const [muted, setMuted] = useState(false)
+  const [commentsOpen, setCommentsOpen] = useState(false)
   const clip = useResource(() => api.attempts.get(String(id)), [id])
   const { handlers, sheets } = useClipActions({
     myUserId: me.id,
@@ -79,7 +83,20 @@ export default function ClipDetailScreen() {
         topInset={insets.top}
         bottomInset={insets.bottom}
       />
+      <View style={[styles.social, { bottom: insets.bottom + 72, backgroundColor: colors.surface }]}>
+        <ClipReactions attemptId={a.id} />
+        <IconButton icon="chatbubble-outline" label="Comments" onPress={() => setCommentsOpen(true)} />
+      </View>
+      <Sheet visible={commentsOpen} onClose={() => setCommentsOpen(false)} title="Comments">
+        <View style={{ height: height * 0.55 }}>
+          <ClipComments attemptId={a.id} myUserId={me.id} isClipOwner={a.user.id === me.id} />
+        </View>
+      </Sheet>
       {sheets}
     </View>
   )
 }
+
+const styles = StyleSheet.create({
+  social: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 16, paddingHorizontal: 8, opacity: 0.95 },
+})

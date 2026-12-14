@@ -1,4 +1,5 @@
 import { Platform } from 'react-native'
+import { RealtimeClient, realtimeUrl } from '../realtime/client'
 import { createApiClient } from '../api-v2/client'
 import { createEndpoints } from '../api-v2/endpoints'
 import { createAuthService } from './auth-service'
@@ -23,3 +24,6 @@ export const auth = createAuthService({
   session,
   deviceName: Platform.OS === 'ios' ? 'Wato iOS' : Platform.OS === 'android' ? 'Wato Android' : 'Wato web',
 })
+
+/** Live comments, reactions and DMs (WebSocket, authenticated with the session's access token). */
+export const realtime = new RealtimeClient(realtimeUrl(API_V2_URL), session)

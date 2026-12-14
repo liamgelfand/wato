@@ -1,6 +1,8 @@
 import {
   acceptedResponseSchema,
   attemptSchema,
+  commentPageSchema,
+  commentSchema,
   blockPageSchema,
   blockSchema,
   createdAttemptSchema,
@@ -17,6 +19,12 @@ import {
   groupPageSchema,
   groupSchema,
   inviteListSchema,
+  messagePageSchema,
+  messageSchema,
+  reactionSummarySchema,
+  reportReceiptSchema,
+  threadPageSchema,
+  threadSchema,
   publicProfileSchema,
   registerResponseSchema,
   selfProfileSchema,
@@ -28,6 +36,8 @@ import {
   type DareCategory,
   type GroupRole,
   type LoginRequest,
+  type ReactionType,
+  type SafetyReason,
   type RegisterRequest,
   type SocialLoginRequest,
   type UpdateProfileRequest,
@@ -51,6 +61,11 @@ export type Dare = Infer<typeof dareSchema>
 export type DareTemplate = Infer<typeof dareTemplateListSchema>['items'][number]
 export type Attempt = Infer<typeof attemptSchema>
 export type CreatedAttempt = Infer<typeof createdAttemptSchema>
+export type Comment = Infer<typeof commentSchema>
+export type DmMessage = Infer<typeof messageSchema>
+export type DmThread = Infer<typeof threadSchema>
+export type ReactionSummary = Infer<typeof reactionSummarySchema>
+export type { ReactionType }
 export type Page<T> = { items: T[]; nextCursor: string | null }
 export type CreateGroupInput = {
   name: string
@@ -163,6 +178,34 @@ export function createEndpoints(api: ApiClient) {
       dispute: (id: string, reason: DisputeReason) =>
         api.post(`/attempts/${seg(id)}/dispute`, { body: { reason }, schema: attemptSchema }),
       remove: (id: string) => api.delete(`/attempts/${seg(id)}`),
+    },
+    reactions: {
+      get: (attemptId: string) => api.get(`/attempts/${seg(attemptId)}/reactions`, { schema: reactionSummarySchema }),
+      set: (attemptId: string, type: ReactionType) =>
+        api.put(`/attempts/${seg(attemptId)}/reaction`, { body: { type }, schema: reactionSummarySchema }),
+      clear: (attemptId: string) => api.delete(`/attempts/${seg(attemptId)}/reaction`, { schema: reactionSummarySchema }),
+    },
+    comments: {
+      list: (attemptId: string, cursor?: string): Promise<Page<Comment>> =>
+        api.get(`/attempts/${seg(attemptId)}/comments`, { query: { ...page, cursor }, schema: commentPageSchema }),
+      create: (attemptId: string, body: string) =>
+        api.post(`/attempts/${seg(attemptId)}/comments`, { body: { body }, schema: commentSchema }),
+      remove: (id: string) => api.delete(`/comments/${seg(id)}`),
+    },
+    dm: {
+      open: (userId: string) => api.post('/dm/threads', { body: { userId }, schema: threadSchema }),
+      threads: (cursor?: string): Promise<Page<DmThread>> =>
+        api.get('/dm/threads', { query: { ...page, cursor }, schema: threadPageSchema }),
+      thread: (id: string) => api.get(`/dm/threads/${seg(id)}`, { schema: threadSchema }),
+      messages: (id: string, cursor?: string): Promise<Page<DmMessage>> =>
+        api.get(`/dm/threads/${seg(id)}/messages`, { query: { ...page, cursor }, schema: messagePageSchema }),
+      send: (id: string, body: string) =>
+        api.post(`/dm/threads/${seg(id)}/messages`, { body: { body }, schema: messageSchema }),
+      markRead: (id: string) => api.post(`/dm/threads/${seg(id)}/read`),
+    },
+    reports: {
+      create: (targetType: 'COMMENT' | 'MESSAGE', targetId: string, reason: SafetyReason) =>
+        api.post('/reports', { body: { targetType, targetId, reason }, schema: reportReceiptSchema }),
     },
     feed: {
       list: (scope: FeedScope, cursor?: string, groupId?: string): Promise<Page<Attempt>> =>

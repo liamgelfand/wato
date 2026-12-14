@@ -25,6 +25,7 @@ export default function GroupsTab() {
       onRefresh={list.reload}
       right={
         <View style={styles.actions}>
+          <IconButton icon="chatbubble-outline" label="Messages" onPress={() => router.push('/messages' as never)} />
           <IconButton icon="people-outline" label="Friends" onPress={() => router.push('/people')} />
           <IconButton icon="add" label="Create a group" variant="filled" onPress={() => router.push('/groups/new')} />
         </View>
