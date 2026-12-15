@@ -25,9 +25,13 @@ describe('GET /health', () => {
   it('sets security headers and a request id', async () => {
     const res = await app.inject({ method: 'GET', url: '/health' })
     expect(res.headers['x-content-type-options']).toBe('nosniff')
-    expect(res.headers['x-ratelimit-limit']).toBeDefined()
     expect(res.headers['x-request-id']).toMatch(/^[\w.-]{8,64}$/)
     expect(res.headers['cache-control']).toBe('no-store')
+  })
+
+  it('applies the global rate limit to API routes but not to health probes', async () => {
+    expect((await app.inject({ method: 'GET', url: '/health' })).headers['x-ratelimit-limit']).toBeUndefined()
+    expect((await app.inject({ method: 'GET', url: '/users/me' })).headers['x-ratelimit-limit']).toBeDefined()
   })
 
   it('echoes a well-formed incoming request id and replaces a malformed one', async () => {
@@ -105,6 +109,7 @@ describe('loadEnv', () => {
       ...base,
       ...media,
       NODE_ENV: 'production',
+      APPLE_CLIENT_IDS: 'com.wato.ios',
       EMAIL_PROVIDER: 'resend',
       RESEND_API_KEY: 'k',
       EMAIL_FROM: 'Wato <no-reply@example.com>',

@@ -1,17 +1,25 @@
 import { buildApp } from './app.js'
 import { loadEnv } from './config/env.js'
 
+// Fails fast: an invalid environment throws here, before anything listens.
 const env = loadEnv()
 const app = await buildApp(env)
 
 let shuttingDown = false
-async function shutdown(signal: string) {
+async function shutdown(signal: string, exitCode = 0) {
   if (shuttingDown) return
   shuttingDown = true
   app.log.info({ signal }, 'shutting down')
+  // Fail /ready first so the load balancer drains us, then stop accepting and finish in-flight work.
+  app.beginDrain()
+  const force = setTimeout(() => {
+    app.log.error({ timeoutMs: env.SHUTDOWN_TIMEOUT_MS }, 'graceful shutdown timed out; exiting')
+    process.exit(1)
+  }, env.SHUTDOWN_TIMEOUT_MS)
+  force.unref()
   try {
     await app.close()
-    process.exit(0)
+    process.exit(exitCode)
   } catch (err) {
     app.log.error(err, 'error during shutdown')
     process.exit(1)
@@ -20,6 +28,15 @@ async function shutdown(signal: string) {
 
 process.on('SIGINT', () => void shutdown('SIGINT'))
 process.on('SIGTERM', () => void shutdown('SIGTERM'))
+process.on('unhandledRejection', (reason) => {
+  app.log.error({ err: reason }, 'unhandled rejection')
+  app.errorReporter.capture(reason)
+})
+process.on('uncaughtException', (err) => {
+  app.log.fatal({ err }, 'uncaught exception')
+  app.errorReporter.capture(err)
+  void shutdown('uncaughtException', 1)
+})
 
 try {
   await app.listen({ host: env.HOST, port: env.PORT })

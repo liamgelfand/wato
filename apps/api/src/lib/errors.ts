@@ -1,4 +1,4 @@
-import type { FastifyError, FastifyInstance } from 'fastify'
+import type { FastifyError, FastifyInstance, FastifyRequest } from 'fastify'
 import { ZodError } from 'zod'
 
 export class AppError extends Error {
@@ -25,7 +25,7 @@ export function zodDetails(err: ZodError) {
   return err.issues.slice(0, 20).map((i) => ({ path: i.path.join('.'), message: i.message }))
 }
 
-export function registerErrorHandling(app: FastifyInstance) {
+export function registerErrorHandling(app: FastifyInstance, report: (err: unknown, req: FastifyRequest) => void = () => undefined) {
   const body = (
     req: { id: string },
     code: string,
@@ -40,6 +40,7 @@ export function registerErrorHandling(app: FastifyInstance) {
   app.setErrorHandler((err: FastifyError | AppError | ZodError, req, reply) => {
     if (err instanceof AppError) {
       if (err.headers) void reply.headers(err.headers)
+      if (err.statusCode >= 500) report(err, req)
       return reply.status(err.statusCode).send(body(req, err.code, err.message, err.details))
     }
     if (err instanceof ZodError) {
@@ -51,6 +52,7 @@ export function registerErrorHandling(app: FastifyInstance) {
       return reply.status(status).send(body(req, code, status === 429 ? 'Too many requests' : 'Bad request'))
     }
     req.log.error({ err }, 'unhandled error')
+    report(err, req)
     return reply.status(500).send(body(req, 'INTERNAL', 'Something went wrong'))
   })
 }

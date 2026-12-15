@@ -52,6 +52,8 @@ export class RealtimeHub {
   private readonly wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD_BYTES })
   private readonly clients = new Set<Client>()
   private sweeper: NodeJS.Timeout | null = null
+  /** Monotonic counters for /metrics. */
+  readonly stats = { connections: 0, inbound: 0, sent: 0, slowConsumers: 0 }
 
   constructor(
     private readonly getCtx: () => AppContext,
@@ -124,6 +126,7 @@ export class RealtimeHub {
       queue: Promise.resolve(),
     }
     this.clients.add(client)
+    this.stats.connections += 1
     ws.on('pong', () => (client.alive = true))
     ws.on('error', () => undefined)
     ws.on('close', () => {
@@ -131,6 +134,7 @@ export class RealtimeHub {
       this.clients.delete(client)
     })
     ws.on('message', (data, isBinary) => {
+      this.stats.inbound += 1
       if (isBinary) return ws.close(1003, 'text only')
       const now = Date.now()
       if (now - client.inboundSince > INBOUND_WINDOW_MS) {
@@ -147,7 +151,11 @@ export class RealtimeHub {
 
   private send(client: Client, event: RealtimeServerEvent) {
     if (client.ws.readyState !== WebSocket.OPEN) return
-    if (client.ws.bufferedAmount > MAX_BUFFERED_BYTES) return client.ws.terminate() // slow consumer
+    if (client.ws.bufferedAmount > MAX_BUFFERED_BYTES) {
+      this.stats.slowConsumers += 1
+      return client.ws.terminate() // slow consumer
+    }
+    this.stats.sent += 1
     client.ws.send(JSON.stringify(event))
   }
 
