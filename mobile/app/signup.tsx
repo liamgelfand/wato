@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { router } from 'expo-router'
 import { emailSchema, passwordSchema, usernameSchema } from '@wato/contracts'
 import { SocialButtons } from '../components/auth/social-buttons'
+import { LegalConsent } from '../components/legal-links'
 import { ScreenShell } from '../components/screen-shell'
 import { Button } from '../components/ui/button'
 import { Text } from '../components/ui/text'
@@ -113,6 +114,7 @@ export default function SignupScreen() {
         Or skip the form:
       </Text>
       <SocialButtons />
+      <LegalConsent />
     </ScreenShell>
   )
 }

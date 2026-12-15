@@ -4,6 +4,7 @@ import { router } from 'expo-router'
 import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SocialButtons } from '../components/auth/social-buttons'
+import { LegalConsent } from '../components/legal-links'
 import { Button } from '../components/ui/button'
 import { Text } from '../components/ui/text'
 import { useTheme } from '../theme/use-theme'
@@ -61,6 +62,7 @@ export default function OnboardingScreen() {
           <Button label="Sign up with email" size="lg" fullWidth onPress={() => router.push('/signup')} />
           <SocialButtons />
           <Button label="I already have an account" variant="ghost" fullWidth onPress={() => router.push('/login')} />
+          <LegalConsent />
         </View>
       ) : (
         <Button

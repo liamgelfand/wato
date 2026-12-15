@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { codeSchema } from '@wato/contracts'
 import { useCurrentUser } from '../../components/auth/auth-provider'
+import { LegalLinks } from '../../components/legal-links'
 import { ScreenShell } from '../../components/screen-shell'
 import { Button } from '../../components/ui/button'
 import { Chip } from '../../components/ui/chip'
@@ -77,6 +78,13 @@ export default function SettingsScreen() {
             <Chip key={m} label={m[0].toUpperCase() + m.slice(1)} selected={mode === m} onPress={() => setMode(m)} />
           ))}
         </View>
+      </View>
+      <Divider />
+      <View style={styles.block}>
+        <Text variant="label" tone="textMuted">
+          About
+        </Text>
+        <LegalLinks />
       </View>
       <Divider />
       <Button label="Log out" variant="secondary" fullWidth onPress={() => auth.signOut()} />

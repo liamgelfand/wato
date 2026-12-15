@@ -83,9 +83,7 @@ export function useClipActions({ myUserId, onRemoved, onUpdated }: Options) {
       try {
         await safety.reportClip(a.id, reason)
         haptic.select()
-        toast.show({
-          message: safety.reportDelivered ? 'Reported. Thanks for keeping Wato safe.' : "Reporting isn't live yet. Block them to stop seeing their clips.",
-        })
+        toast.show({ message: 'Reported. Thanks for keeping Wato safe.' })
       } catch (e) {
         fail(e)
       }
