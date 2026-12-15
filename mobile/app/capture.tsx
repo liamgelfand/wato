@@ -369,7 +369,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.45)',
   },
   liveDot: { width: 8, height: 8, borderRadius: 4 },
-  countdown: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  countdown: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   countdownText: { fontSize: 140, lineHeight: 150, letterSpacing: -4, textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 16 },
   controls: {
     position: 'absolute',

@@ -1,6 +1,8 @@
 # Wato Mobile (Expo)
 
-React Native app for iOS and Android. Consumes the Wato REST API.
+React Native app for iOS and Android.
+
+Runs on Expo SDK 58 (React Native 0.88, React 19.3, TypeScript 6) — matches the current Expo Go from the stores. Consumes the Wato REST API.
 
 ## Setup
 
@@ -22,7 +24,7 @@ npm install
 Set API URL in `.env`:
 
 ```
-EXPO_PUBLIC_API_URL=http://YOUR_IP:3000
+EXPO_PUBLIC_API_V2_URL=http://YOUR_IP:3000
 ```
 
 For physical device testing, use your machine's LAN IP (not localhost).

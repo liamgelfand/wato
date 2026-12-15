@@ -106,6 +106,6 @@ export function RecordButton({ recording, maxSeconds, disabled, onPress, onHoldS
 
 const styles = StyleSheet.create({
   wrap: { width: SIZE, height: SIZE },
-  center: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   inner: { width: 66, height: 66 },
 })

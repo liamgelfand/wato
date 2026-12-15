@@ -97,7 +97,6 @@ const styles = StyleSheet.create({
   shell: {
     flex: 1,
     backgroundColor: '#111113',
-    // @ts-expect-error web layout
     minHeight: '100vh',
   },
   toolbar: {
