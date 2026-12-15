@@ -38,6 +38,7 @@ import {
   type LoginRequest,
   type ReactionType,
   type SafetyReason,
+  type SafetyTargetType,
   type RegisterRequest,
   type SocialLoginRequest,
   type UpdateProfileRequest,
@@ -204,7 +205,7 @@ export function createEndpoints(api: ApiClient) {
       markRead: (id: string) => api.post(`/dm/threads/${seg(id)}/read`),
     },
     reports: {
-      create: (targetType: 'COMMENT' | 'MESSAGE', targetId: string, reason: SafetyReason) =>
+      create: (targetType: SafetyTargetType, targetId: string, reason: SafetyReason) =>
         api.post('/reports', { body: { targetType, targetId, reason }, schema: reportReceiptSchema }),
     },
     feed: {

@@ -28,6 +28,14 @@ const envSchema = z
     RATE_LIMIT_WINDOW: z.string().default('1 minute'),
     // Number of reverse proxies in front of the API (0 = exposed directly). Never trusts the raw header.
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
+    /** How long shutdown waits for in-flight requests before exiting anyway. */
+    SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(15_000),
+
+    // Observability. Error reporting is off unless SENTRY_DSN is set; /metrics is 404 unless METRICS_TOKEN is set.
+    SENTRY_DSN: z.url().optional(),
+    SENTRY_ENVIRONMENT: z.string().min(1).optional(),
+    SENTRY_RELEASE: z.string().min(1).optional(),
+    METRICS_TOKEN: z.string().min(16, 'Must be at least 16 characters').optional(),
 
     DATABASE_URL: z.string().min(1),
     REDIS_URL: z.string().min(1).optional(),
@@ -94,6 +102,12 @@ const envSchema = z
       }
       if (env.EMAIL_PROVIDER === 'console') {
         ctx.addIssue({ code: 'custom', path: ['EMAIL_PROVIDER'], message: 'console email is not allowed in production' })
+      }
+      if (env.APPLE_CLIENT_IDS.length === 0) {
+        ctx.addIssue({ code: 'custom', path: ['APPLE_CLIENT_IDS'], message: 'Required in production (Sign in with Apple ships alongside Google)' })
+      }
+      if (env.METRICS_TOKEN && PLACEHOLDER.test(env.METRICS_TOKEN)) {
+        ctx.addIssue({ code: 'custom', path: ['METRICS_TOKEN'], message: 'Looks like a placeholder value' })
       }
       for (const key of ['JWT_ACCESS_SECRET', 'CODE_HASH_SECRET'] as const) {
         if (PLACEHOLDER.test(env[key])) {

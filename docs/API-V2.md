@@ -35,8 +35,8 @@ The API uses Prisma 7 with the `pg` adapter, wired like the root `lib/db.ts` (`a
 ## Environment variables
 
 Validated with zod at startup (`apps/api/src/config/env.ts`); the process refuses to start on invalid
-values. Names and safe placeholders only; there is deliberately no `.env.example` file. Secrets have
-**no defaults**.
+values. [`apps/api/.env.example`](../apps/api/.env.example) lists every name with empty or obviously fake
+values. Secrets have **no defaults**.
 
 | Variable | Required | Description | Placeholder / default |
 | --- | --- | --- | --- |
@@ -45,7 +45,11 @@ values. Names and safe placeholders only; there is deliberately no `.env.example
 | `LOG_LEVEL` | no | pino level | `info` |
 | `CORS_ORIGINS` | no | Comma-separated allowed origins; empty = none | empty |
 | `TRUST_PROXY_HOPS` | no | Reverse proxies in front of the API (0 = exposed directly). The client IP is the address the nearest trusted proxy saw; the raw `x-forwarded-for` is never trusted beyond this | `0` |
-| `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW` | no | Global per-IP backstop | `100`, `1 minute` |
+| `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW` | no | Global per-IP backstop (health, readiness and metrics are exempt) | `100`, `1 minute` |
+| `SHUTDOWN_TIMEOUT_MS` | no | On SIGTERM/SIGINT `/ready` fails at once; in-flight requests get this long to finish before the process exits 1 | `15000` |
+| `SENTRY_DSN` | no | Enables error reporting (5xx, uncaught exceptions) to Sentry or a Sentry-compatible server. Unset = off, nothing is sent | empty |
+| `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE` | no | Event tags (environment defaults to `NODE_ENV`) | `production`, git sha |
+| `METRICS_TOKEN` | no (min 16 chars) | Bearer token for `GET /metrics`. Unset = the route answers 404 | random string |
 | `DATABASE_URL` | **yes** | Postgres connection string | `postgresql://USER:PASSWORD@HOST:5432/wato` |
 | `REDIS_URL` | no | Shared rate-limit store. In-memory when unset (per process) | `redis://HOST:6379` |
 | `JWT_ACCESS_SECRET` | **yes** | HS256 key for access tokens, min 32 chars. Must not be `NEXTAUTH_SECRET` | 32+ random chars |
@@ -54,7 +58,7 @@ values. Names and safe placeholders only; there is deliberately no `.env.example
 | `ACCESS_TOKEN_TTL_SEC` | no | 60 to 3600 | `900` (15 min) |
 | `REFRESH_TOKEN_TTL_DAYS` | no | Idle lifetime of a refresh token | `30` |
 | `BCRYPT_COST` | no | 4 to 15 (tests use 4) | `12` |
-| `APPLE_CLIENT_IDS` | for Apple sign-in | Comma-separated accepted audiences: iOS bundle id, Services id for web | `com.example.app` |
+| `APPLE_CLIENT_IDS` | for Apple sign-in (**required in production**) | Comma-separated accepted audiences: iOS bundle id, Services id for web | `com.example.app` |
 | `GOOGLE_CLIENT_IDS` | for Google sign-in | Comma-separated OAuth client ids (iOS, Android, web) | `1234-abc.apps.googleusercontent.com` |
 | `EMAIL_PROVIDER` | no | `console` (dev only, rejected in production) or `resend` | `console` |
 | `RESEND_API_KEY`, `EMAIL_FROM` | with `resend` | Resend API key and sender | `re_xxx`, `Wato <no-reply@example.com>` |
@@ -117,7 +121,7 @@ and Resend is exercised with a mocked `fetch`. CI (the `Workspaces` job) runs bo
 ## Route table
 
 Generated from the route registry (`app.routeTable`); a unit test fails if a route is missing from this table.
-`/health` is the unauthenticated liveness probe. Limits shown are the per-route rules (`by ip` / `by user`).
+`/health`, `/ready` and `/metrics` are operational endpoints (not in the route table; see [RUNBOOK.md](RUNBOOK.md)). Limits shown are the per-route rules (`by ip` / `by user`).
 
 | Route | Auth | Summary | Status | Limits |
 | --- | --- | --- | --- | --- |
@@ -217,7 +221,9 @@ Generated from the route registry (`app.routeTable`); a unit test fails if a rou
 | `POST /dm/threads/:id/read` | adult | Mark a thread as read up to now | 204 | dm-read-mark-user: 240/60s per user |
 | `GET /realtime` | user | WebSocket for live comments, reactions and new DMs (first message authenticates with the access token) | 101 | realtime-connect-ip: 60/60s per ip |
 | `POST /webhooks/stream` | public | Cloudflare Stream webhook (HMAC signature verified; replays outside 5 minutes rejected) | 204 | webhook-stream-ip: 600/60s per ip |
-| `GET /health` | public | Liveness | 200 | global per-IP |
+| `GET /health` | public | Liveness (process is up; never touches the database) | 200 | none |
+| `GET /ready` | public | Readiness: 503 while draining or when the database is unreachable | 200 | none |
+| `GET /metrics` | metrics token | Prometheus text: HTTP request count and latency by route pattern, unexpected errors, realtime connections and event counters. 404 unless `METRICS_TOKEN` is set | 200 | none |
 
 Request/response shapes live in `packages/contracts/src` (`auth.ts`, `user.ts`, `friend.ts`, `group.ts`, `common.ts`).
 There is no generated OpenAPI document yet; the contracts are the schema source.

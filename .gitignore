@@ -89,3 +89,12 @@ logs
 /packages/*/dist
 /apps/*/node_modules
 /packages/*/node_modules
+
+# store credentials (never commit)
+play-service-account*.json
+*.p8
+*.p12
+*.jks
+*.mobileprovision
+mobile/google-services.json
+mobile/GoogleService-Info.plist

@@ -3,7 +3,9 @@ import type { Writable } from 'node:stream'
 import Fastify, { type FastifyInstance } from 'fastify'
 import type { Env } from './config/env.js'
 import { createDb, type Db } from './lib/db.js'
+import { createSentryReporter, noopReporter, type ErrorReporter } from './lib/error-reporter.js'
 import { registerErrorHandling } from './lib/errors.js'
+import { Metrics } from './lib/metrics.js'
 import { createRateStore, RateLimiter, type RateStore } from './lib/rate-limit.js'
 import { Router, type AppContext, type RouteInfo } from './lib/router.js'
 import { securityPlugin } from './plugins/security.js'
@@ -33,6 +35,10 @@ declare module 'fastify' {
   interface FastifyInstance {
     routeTable: RouteInfo[]
     realtime: RealtimeHub
+    metrics: Metrics
+    errorReporter: ErrorReporter
+    /** Fails /ready so the load balancer stops routing here; call before closing the server. */
+    beginDrain: () => void
   }
   interface FastifyRequest {
     /** Raw JSON body, kept for webhook signature verification. */
@@ -50,6 +56,7 @@ export interface AppDeps {
   rateStore?: RateStore
   now?: () => Date
   logStream?: Writable
+  errorReporter?: ErrorReporter
 }
 
 const REQUEST_ID = /^[\w.-]{8,64}$/
@@ -69,6 +76,8 @@ export async function buildApp(env: Env, deps: AppDeps = {}): Promise<FastifyIns
         paths: [
           'req.headers.authorization',
           'req.headers.cookie',
+          'req.headers["x-api-key"]',
+          'res.headers["set-cookie"]',
           'password',
           'newPassword',
           'refreshToken',
@@ -78,6 +87,8 @@ export async function buildApp(env: Env, deps: AppDeps = {}): Promise<FastifyIns
           'code',
           'nonce',
           'email',
+          'dateOfBirth',
+          '*.dateOfBirth',
           '*.password',
           '*.newPassword',
           '*.refreshToken',
@@ -117,7 +128,30 @@ export async function buildApp(env: Env, deps: AppDeps = {}): Promise<FastifyIns
   app.addHook('onSend', async (_req, reply) => {
     void reply.header('cache-control', 'no-store')
   })
-  registerErrorHandling(app)
+  const metrics = new Metrics()
+  metrics.describe('wato_http_requests_total', 'HTTP requests by method, route pattern and status class')
+  metrics.describe('wato_http_request_duration_seconds', 'HTTP request latency by method and route pattern')
+  metrics.describe('wato_unhandled_errors_total', 'Responses that failed with an unexpected 500 (bugs, not deliberate 502/503)')
+  metrics.gauge('wato_process_uptime_seconds', 'Process uptime', () => process.uptime())
+  metrics.gauge('wato_process_resident_memory_bytes', 'Resident set size', () => process.memoryUsage.rss())
+
+  const errorReporter =
+    deps.errorReporter ??
+    (env.SENTRY_DSN
+      ? createSentryReporter({ dsn: env.SENTRY_DSN, environment: env.SENTRY_ENVIRONMENT ?? env.NODE_ENV, release: env.SENTRY_RELEASE })
+      : noopReporter)
+  let draining = false
+
+  app.addHook('onResponse', async (req, reply) => {
+    // The route pattern (not the URL) keeps label cardinality bounded.
+    const route = req.routeOptions?.url ?? 'unmatched'
+    metrics.inc('wato_http_requests_total', { method: req.method, route, status: `${Math.floor(reply.statusCode / 100)}xx` })
+    metrics.observe('wato_http_request_duration_seconds', reply.elapsedTime / 1000, { method: req.method, route })
+  })
+  registerErrorHandling(app, (err, req) => {
+    metrics.inc('wato_unhandled_errors_total')
+    errorReporter.capture(err, { requestId: req.id, method: req.method, route: req.routeOptions?.url })
+  })
 
   const ownedDb = deps.db ? null : createDb(env.DATABASE_URL)
   const db = deps.db ?? (ownedDb as NonNullable<typeof ownedDb>).prisma
@@ -139,7 +173,7 @@ export async function buildApp(env: Env, deps: AppDeps = {}): Promise<FastifyIns
   }
 
   await app.register(securityPlugin, { env, redis: 'redis' in redisStore ? redisStore.redis : undefined })
-  await app.register(healthRoutes)
+  await app.register(healthRoutes, { env, db, metrics, isDraining: () => draining })
 
   const router = new Router(app, ctx)
   authRoutes(router)
@@ -166,11 +200,23 @@ export async function buildApp(env: Env, deps: AppDeps = {}): Promise<FastifyIns
     limits: ['realtime-connect-ip: 60/60s per ip'],
   })
   ctx.realtime.attach(app.server)
+  const stats = ctx.realtime.stats
+  metrics.gauge('wato_realtime_connections', 'Open WebSocket connections', () => ctx.realtime.connections)
+  metrics.gauge('wato_realtime_connections_total', 'WebSocket connections accepted since start', () => stats.connections, 'counter')
+  metrics.gauge('wato_realtime_messages_received_total', 'WebSocket messages received from clients', () => stats.inbound, 'counter')
+  metrics.gauge('wato_realtime_events_sent_total', 'Realtime events delivered to clients', () => stats.sent, 'counter')
+  metrics.gauge('wato_realtime_slow_consumers_total', 'Sockets dropped for not reading fast enough', () => stats.slowConsumers, 'counter')
+  app.decorate('metrics', metrics)
+  app.decorate('errorReporter', errorReporter)
+  app.decorate('beginDrain', () => {
+    draining = true
+  })
   app.decorate('realtime', ctx.realtime)
   app.decorate('routeTable', router.table)
 
   app.addHook('onClose', async () => {
     await ctx.realtime.close()
+    await errorReporter.flush()
     await limiter.close()
     await ownedDb?.close()
   })
