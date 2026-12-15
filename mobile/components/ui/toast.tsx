@@ -83,7 +83,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <Animated.View
             accessibilityLiveRegion="polite"
             accessibilityRole="alert"
-            style={[styles.toast, { backgroundColor: colors.surfaceRaised, borderColor: colors.borderStrong }, animated]}
+            style={[styles.toast, { backgroundColor: colors.surfaceRaised, borderColor: colors.borderCard }, animated]}
           >
             <Icon name={ICONS[tone]} size={20} color={iconColor} />
             <Text variant="label" style={styles.message} numberOfLines={2}>

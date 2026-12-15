@@ -65,6 +65,10 @@ export function Avatar({ name, uri, size = 40, ring, style }: AvatarProps) {
           {initials(name)}
         </Text>
       )}
+      <View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, { borderRadius: size / 2, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderControl }]}
+      />
     </View>
   )
 }

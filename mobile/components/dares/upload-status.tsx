@@ -34,7 +34,7 @@ function Bar({ value }: { value: number }) {
     transform: [{ scaleX: reduced ? value : withSpring(value, springs.snappy) }],
   }))
   return (
-    <View style={[styles.track, { backgroundColor: colors.border }]}>
+    <View style={[styles.track, { backgroundColor: colors.borderControl }]}>
       <Animated.View style={[styles.fill, { backgroundColor: colors.accent }, style]} />
     </View>
   )
@@ -48,7 +48,7 @@ export function UploadStatus() {
   return (
     <View style={styles.wrap} accessibilityLiveRegion="polite">
       {jobs.map((j) => (
-        <View key={j.id} style={[styles.card, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}>
+        <View key={j.id} style={[styles.card, { backgroundColor: colors.surfaceRaised, borderColor: colors.borderCard }]}>
           <Text variant="label" numberOfLines={1}>
             {uploadLabel(j)}
           </Text>

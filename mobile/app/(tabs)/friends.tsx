@@ -5,16 +5,18 @@ import { Tag } from '../../components/people/tag'
 import { ErrorState, RowSkeletons } from '../../components/state-views'
 import { Avatar } from '../../components/ui/avatar'
 import { Button } from '../../components/ui/button'
+import { useCardStyle } from '../../components/ui/card'
 import { EmptyState } from '../../components/ui/empty-state'
 import { IconButton } from '../../components/ui/icon-button'
 import { Pressable } from '../../components/ui/pressable'
 import { Text } from '../../components/ui/text'
 import { usePaged, useReloadOnFocus } from '../../hooks/use-resource'
 import { api } from '../../lib/auth/runtime'
-import { spacing, TAB_BAR_HEIGHT } from '../../theme/layout'
+import { radii, spacing, TAB_BAR_HEIGHT } from '../../theme/layout'
 
 /** The "Groups" tab: your groups, plus entry points to friends and invite codes. */
 export default function GroupsTab() {
+  const card = useCardStyle(radii.md)
   const list = usePaged((cursor) => api.groups.list(cursor), [])
   useReloadOnFocus(list.reload)
 
@@ -53,7 +55,7 @@ export default function GroupsTab() {
               accessibilityLabel={`${g.name}, ${g.memberCount} members`}
               scaleTo={0.99}
               onPress={() => router.push(`/groups/${g.id}` as never)}
-              style={styles.row}
+              style={[card, styles.row]}
             >
               <Avatar name={g.name} uri={g.avatarUrl} size={48} />
               <View style={styles.text}>
@@ -79,6 +81,6 @@ export default function GroupsTab() {
 const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: spacing.sm },
   list: { gap: spacing.md },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   text: { flex: 1, gap: 2 },
 })

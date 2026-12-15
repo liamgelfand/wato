@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native'
 import { useTheme } from '../../theme/use-theme'
 import { MIN_TOUCH, radii, spacing } from '../../theme/layout'
+import { continuous } from '../../theme/surface'
 import { fontFamily } from '../../theme/typography'
 import { Icon, type IconName } from './icon'
 import { Text } from './text'
@@ -16,14 +17,14 @@ type TextFieldProps = Omit<TextInputProps, 'style'> & {
 export function TextField({ label, helper, error, icon, onFocus, onBlur, ...rest }: TextFieldProps) {
   const { colors } = useTheme()
   const [focused, setFocused] = useState(false)
-  const borderColor = error ? colors.danger : focused ? colors.accent : colors.borderStrong
+  const borderColor = error ? colors.danger : focused ? colors.borderSelected : colors.borderInput
 
   return (
     <View style={styles.wrap}>
       <Text variant="label" tone="textMuted">
         {label}
       </Text>
-      <View style={[styles.field, { backgroundColor: colors.surfaceRaised, borderColor, borderWidth: focused || error ? 1.5 : 1 }]}>
+      <View style={[styles.field, { backgroundColor: colors.surfaceRaised, borderColor, borderWidth: focused || error ? 2 : 1 }]}>
         {icon ? <Icon name={icon} size={20} color={colors.textMuted} /> : null}
         <TextInput
           accessibilityLabel={label}
@@ -64,6 +65,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingHorizontal: spacing.md - 2,
     borderRadius: radii.md,
+    ...continuous,
   },
   input: {
     flex: 1,

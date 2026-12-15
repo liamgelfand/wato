@@ -37,6 +37,7 @@ export function AvatarStack({ people, max = 4, size = 28 }: AvatarStackProps) {
             borderWidth: 2,
             borderColor: colors.surface,
             backgroundColor: colors.surfaceRaised,
+            // Matches the avatar's ring + hairline.
             alignItems: 'center',
             justifyContent: 'center',
           }}

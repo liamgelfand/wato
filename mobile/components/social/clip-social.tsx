@@ -158,7 +158,7 @@ export function ClipComments({ attemptId, myUserId, isClipOwner }: { attemptId: 
           selectionColor={colors.accent}
           returnKeyType="send"
           onSubmitEditing={send}
-          style={[styles.input, { backgroundColor: colors.surfaceRaised, borderColor: colors.borderStrong, color: colors.text, fontFamily: fontFamily.regular }]}
+          style={[styles.input, { backgroundColor: colors.surfaceRaised, borderColor: colors.borderInput, color: colors.text, fontFamily: fontFamily.regular }]}
         />
         <Button label="Send" onPress={send} loading={sending} disabled={!text.trim()} />
       </View>

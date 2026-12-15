@@ -6,7 +6,7 @@ import { LegalLinks } from '../../components/legal-links'
 import { ScreenShell } from '../../components/screen-shell'
 import { Button } from '../../components/ui/button'
 import { Chip } from '../../components/ui/chip'
-import { Divider } from '../../components/ui/divider'
+import { Card } from '../../components/ui/card'
 import { Text } from '../../components/ui/text'
 import { TextField } from '../../components/ui/text-field'
 import { useToast } from '../../components/ui/toast'
@@ -69,7 +69,7 @@ export default function SettingsScreen() {
 
   return (
     <ScreenShell back title="Settings">
-      <View style={styles.block}>
+      <Card style={styles.block}>
         <Text variant="label" tone="textMuted">
           Appearance
         </Text>
@@ -78,18 +78,15 @@ export default function SettingsScreen() {
             <Chip key={m} label={m[0].toUpperCase() + m.slice(1)} selected={mode === m} onPress={() => setMode(m)} />
           ))}
         </View>
-      </View>
-      <Divider />
-      <View style={styles.block}>
+      </Card>
+      <Card style={styles.block}>
         <Text variant="label" tone="textMuted">
           About
         </Text>
         <LegalLinks />
-      </View>
-      <Divider />
+      </Card>
       <Button label="Log out" variant="secondary" fullWidth onPress={() => auth.signOut()} />
-      <Divider />
-      <View style={styles.block}>
+      <Card style={[styles.block, styles.danger]}>
         <Text variant="heading">Delete account</Text>
         <Text tone="textMuted">Removes your profile, friendships and group memberships. We email you a code to confirm.</Text>
         {stage === 'idle' ? (
@@ -111,12 +108,13 @@ export default function SettingsScreen() {
             <Button label="Delete my account" variant="destructive" fullWidth loading={busy} onPress={deleteAccount} />
           </>
         )}
-      </View>
+      </Card>
     </ScreenShell>
   )
 }
 
 const styles = StyleSheet.create({
-  block: { gap: spacing.md },
+  block: { gap: spacing.md, padding: spacing.md, marginBottom: spacing.md },
+  danger: { marginTop: spacing.md },
   chips: { flexDirection: 'row', gap: spacing.sm },
 })

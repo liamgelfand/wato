@@ -1,10 +1,10 @@
 import { StyleSheet, View } from 'react-native'
 import type { Dare } from '../../lib/api-v2/endpoints'
 import { canFilm, canRespond, expiryLabel, isExpired, targetName } from '../../lib/dares/dare-view'
-import { radii, spacing } from '../../theme/layout'
-import { useTheme } from '../../theme/use-theme'
+import { spacing } from '../../theme/layout'
 import { Avatar } from '../ui/avatar'
 import { Button } from '../ui/button'
+import { Card } from '../ui/card'
 import { Text } from '../ui/text'
 
 type Props = {
@@ -18,7 +18,6 @@ type Props = {
 }
 
 export function DareRow({ dare, role, busy, onAccept, onDecline, onFilm, onCancel }: Props) {
-  const { colors } = useTheme()
   const expired = isExpired(dare)
   const who = role === 'received' ? dare.giver : dare.target.type === 'USER' ? dare.target.user : null
   const whoName = who ? who.displayName || who.username : targetName(dare)
@@ -32,7 +31,7 @@ export function DareRow({ dare, role, busy, onAccept, onDecline, onFilm, onCance
           : expiryLabel(dare.expiresAt)
 
   return (
-    <View style={[styles.card, { borderColor: colors.border }]}>
+    <Card style={styles.card}>
       <View style={styles.head}>
         <Avatar name={whoName} uri={who?.avatarUrl} size={36} />
         <View style={styles.headText}>
@@ -76,12 +75,12 @@ export function DareRow({ dare, role, busy, onAccept, onDecline, onFilm, onCance
           Accepted
         </Text>
       ) : null}
-    </View>
+    </Card>
   )
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: 1, borderRadius: radii.lg, padding: spacing.md, gap: spacing.sm },
+  card: { padding: spacing.md, gap: spacing.sm },
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   headText: { flex: 1 },
   actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },

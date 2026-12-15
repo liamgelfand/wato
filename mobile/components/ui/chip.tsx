@@ -14,7 +14,7 @@ type ChipProps = {
 
 export function Chip({ label, selected = false, icon, onPress }: ChipProps) {
   const { colors } = useTheme()
-  const fg = selected ? colors.onAccent : colors.text
+  const fg = selected ? colors.accentText : colors.text
 
   return (
     <Pressable
@@ -27,13 +27,14 @@ export function Chip({ label, selected = false, icon, onPress }: ChipProps) {
       style={[
         styles.base,
         {
-          backgroundColor: selected ? colors.accent : 'transparent',
-          borderColor: selected ? colors.accent : colors.borderStrong,
+          backgroundColor: selected ? colors.accentSubtle : 'transparent',
+          borderColor: selected ? colors.borderSelected : colors.borderControl,
+          borderWidth: selected ? 1.5 : StyleSheet.hairlineWidth,
         },
       ]}
     >
-      {icon ? <Icon name={icon} size={16} color={fg} /> : null}
-      <Text variant="label" style={{ color: fg }}>
+      {selected ? <Icon name="checkmark" size={16} color={fg} /> : icon ? <Icon name={icon} size={16} color={fg} /> : null}
+      <Text variant="label" style={{ color: fg, fontWeight: selected ? '700' : undefined }}>
         {label}
       </Text>
     </Pressable>
@@ -48,6 +49,5 @@ const styles = StyleSheet.create({
     gap: spacing.xs + 2,
     paddingHorizontal: spacing.md - 2,
     borderRadius: radii.full,
-    borderWidth: 1,
   },
 })

@@ -19,7 +19,7 @@ export function IconButton({ icon, label, variant = 'plain', size = 22, style, .
   const { colors } = useTheme()
   const fg = variant === 'video' ? colors.onVideo : colors.text
   const bg =
-    variant === 'video' ? 'rgba(0,0,0,0.38)' : variant === 'filled' ? colors.surfaceRaised : 'transparent'
+    variant === 'video' ? colors.videoPill : variant === 'filled' ? colors.surfaceRaised : 'transparent'
 
   return (
     <Pressable

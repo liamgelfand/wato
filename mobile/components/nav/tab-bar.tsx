@@ -1,4 +1,5 @@
-import { StyleSheet, View } from 'react-native'
+import { Platform, StyleSheet, View } from 'react-native'
+import { BlurView } from 'expo-blur'
 import type { BottomTabBarProps } from 'expo-router/build/layouts/Tabs'
 import { router } from 'expo-router'
 import Animated, { useAnimatedStyle, useReducedMotion, withSpring } from 'react-native-reanimated'
@@ -65,7 +66,7 @@ function TabItem({
 }
 
 export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
-  const { colors } = useTheme()
+  const { colors, isDark } = useTheme()
   const insets = useSafeAreaInsets()
   const activeName = state.routes[state.index]?.name
 
@@ -74,14 +75,26 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
       style={[
         styles.bar,
         {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.border,
+          backgroundColor: Platform.OS === 'ios' ? 'transparent' : colors.surface,
+          borderTopColor: colors.borderSubtle,
           height: TAB_BAR_HEIGHT + insets.bottom,
           paddingBottom: insets.bottom,
         },
       ]}
       accessibilityRole="tablist"
     >
+      {/* Blur is iOS-only: Android needs a BlurTargetView wrapping the screens, which is too invasive here. */}
+      {Platform.OS === 'ios' ? (
+        <>
+          <BlurView
+            pointerEvents="none"
+            intensity={40}
+            tint={isDark ? 'dark' : 'light'}
+            style={StyleSheet.absoluteFill}
+          />
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.glassTint }]} />
+        </>
+      ) : null}
       {TABS.map((def) => {
         if (def === 'capture') {
           return (

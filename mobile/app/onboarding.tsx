@@ -52,7 +52,7 @@ export default function OnboardingScreen() {
         {STEPS.map((_, i) => (
           <View
             key={i}
-            style={[styles.dot, { backgroundColor: i === index ? colors.accent : colors.borderStrong, width: i === index ? 24 : 8 }]}
+            style={[styles.dot, { backgroundColor: i === index ? colors.accent : colors.borderInput, width: i === index ? 24 : 8 }]}
           />
         ))}
       </View>

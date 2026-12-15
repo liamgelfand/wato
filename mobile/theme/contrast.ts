@@ -34,8 +34,11 @@ export const requiredPairs: [string, string, number][] = [
   ['success', 'surface', 4.5],
   ['success', 'surfaceRaised', 4.5],
   ['onSuccess', 'success', 4.5],
-  // Borders are decorative (controls are also identified by fill/label), so only a soft floor is enforced.
-  ['borderStrong', 'surface', 1.8],
+  // Card/control borders are decorative (WCAG 1.4.11 exempts them); input borders must hit 3:1.
+  ['borderInput', 'surface', 3],
+  ['borderInput', 'surfaceRaised', 3],
+  ['borderSelected', 'surface', 3],
+  ['borderSelected', 'surfaceRaised', 3],
 ]
 
 export function auditPalette(palette: Palette) {
