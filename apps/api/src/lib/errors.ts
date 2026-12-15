@@ -40,7 +40,8 @@ export function registerErrorHandling(app: FastifyInstance, report: (err: unknow
   app.setErrorHandler((err: FastifyError | AppError | ZodError, req, reply) => {
     if (err instanceof AppError) {
       if (err.headers) void reply.headers(err.headers)
-      if (err.statusCode >= 500) report(err, req)
+      // Only a bare 500 is a bug (e.g. a response contract violation). Deliberate 502/503 are counted by status class instead.
+      if (err.statusCode === 500) report(err, req)
       return reply.status(err.statusCode).send(body(req, err.code, err.message, err.details))
     }
     if (err instanceof ZodError) {

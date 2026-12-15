@@ -139,3 +139,30 @@ describe('observability env', () => {
     expect(() => loadEnv({ ...base, METRICS_TOKEN: 'short' })).toThrow(/METRICS_TOKEN/)
   })
 })
+
+describe('what gets reported', () => {
+  it('reports bare 500s and framework 5xx errors but not deliberate 503s or client errors', async () => {
+    const { default: Fastify } = await import('fastify')
+    const { AppError, registerErrorHandling } = await import('../../src/lib/errors.js')
+    const seen: unknown[] = []
+    const app = Fastify()
+    registerErrorHandling(app, (err) => void seen.push(err))
+    app.get('/bug', async () => {
+      throw new AppError(500, 'INTERNAL', 'x')
+    })
+    app.get('/down', async () => {
+      throw new AppError(503, 'UNAVAILABLE', 'x')
+    })
+    app.get('/framework', async () => {
+      throw Object.assign(new Error('upstream'), { statusCode: 502 })
+    })
+    app.get('/client', async () => {
+      throw new AppError(404, 'NOT_FOUND', 'x')
+    })
+    for (const url of ['/down', '/client']) await app.inject({ method: 'GET', url })
+    expect(seen).toHaveLength(0)
+    for (const url of ['/bug', '/framework']) await app.inject({ method: 'GET', url })
+    expect(seen).toHaveLength(2)
+    await app.close()
+  })
+})

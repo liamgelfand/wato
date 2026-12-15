@@ -6,7 +6,7 @@ const env = loadEnv()
 const app = await buildApp(env)
 
 let shuttingDown = false
-async function shutdown(signal: string, exitCode = 0) {
+async function shutdown(signal: string) {
   if (shuttingDown) return
   shuttingDown = true
   app.log.info({ signal }, 'shutting down')
@@ -19,7 +19,7 @@ async function shutdown(signal: string, exitCode = 0) {
   force.unref()
   try {
     await app.close()
-    process.exit(exitCode)
+    process.exit(0)
   } catch (err) {
     app.log.error(err, 'error during shutdown')
     process.exit(1)
@@ -28,16 +28,14 @@ async function shutdown(signal: string, exitCode = 0) {
 
 process.on('SIGINT', () => void shutdown('SIGINT'))
 process.on('SIGTERM', () => void shutdown('SIGTERM'))
-process.on('unhandledRejection', (reason) => {
-  app.log.error({ err: reason }, 'unhandled rejection')
-  app.errorReporter.capture(reason)
-})
-process.on('uncaughtException', (err) => {
-  app.log.fatal({ err }, 'uncaught exception')
+// Both mirror Node's default (crash), after reporting: state is unknown, so do not drain, restart instead.
+function crash(message: string, err: unknown) {
+  app.log.fatal({ err }, message)
   app.errorReporter.capture(err)
-  // State is unknown after an uncaught exception: report, then exit at once instead of draining.
   void app.errorReporter.flush(2000).finally(() => process.exit(1))
-})
+}
+process.on('unhandledRejection', (reason) => crash('unhandled rejection', reason))
+process.on('uncaughtException', (err) => crash('uncaught exception', err))
 
 try {
   await app.listen({ host: env.HOST, port: env.PORT })

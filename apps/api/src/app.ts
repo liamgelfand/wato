@@ -131,7 +131,7 @@ export async function buildApp(env: Env, deps: AppDeps = {}): Promise<FastifyIns
   const metrics = new Metrics()
   metrics.describe('wato_http_requests_total', 'HTTP requests by method, route pattern and status class')
   metrics.describe('wato_http_request_duration_seconds', 'HTTP request latency by method and route pattern')
-  metrics.describe('wato_unhandled_errors_total', 'Responses that failed with an unexpected 5xx error')
+  metrics.describe('wato_unhandled_errors_total', 'Responses that failed with an unexpected 500 (bugs, not deliberate 502/503)')
   metrics.gauge('wato_process_uptime_seconds', 'Process uptime', () => process.uptime())
   metrics.gauge('wato_process_resident_memory_bytes', 'Resident set size', () => process.memoryUsage.rss())
 

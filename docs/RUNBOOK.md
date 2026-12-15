@@ -38,7 +38,7 @@ All three are exempt from the global per-IP rate limit.
 
 ## Shutdown
 
-On SIGTERM/SIGINT the API fails `/ready` immediately, stops accepting connections, closes WebSockets, flushes pending error reports and closes the database. `SHUTDOWN_TIMEOUT_MS` (default 15 s) is the upper bound; then it exits 1. Set the orchestrator's termination grace period above it.
+On SIGTERM/SIGINT the API fails `/ready` immediately, stops accepting connections, closes WebSockets, flushes pending error reports and closes the database. An unhandled rejection or uncaught exception is reported and then **exits 1 immediately** (no drain, like Node's default), so run under a supervisor that restarts it. `SHUTDOWN_TIMEOUT_MS` (default 15 s) is the upper bound; then it exits 1. Set the orchestrator's termination grace period above it.
 
 ## Logs
 
@@ -48,7 +48,7 @@ Redacted before writing: `authorization` and `cookie` headers, and any `password
 
 ## Error reporting
 
-Off unless `SENTRY_DSN` is set. Then 5xx responses, unhandled rejections and uncaught exceptions are posted to the Sentry (or Sentry-compatible) ingest URL with: error type, message, stack, request id, method and route pattern. No bodies, headers, tokens or user ids. Set `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` (git sha) so events are attributable. Delivery failures are swallowed so reporting can never break a request. The reporter has no SDK dependency; if you later want breadcrumbs or performance traces, swap in `@sentry/node` behind the `ErrorReporter` interface (`apps/api/src/lib/error-reporter.ts`).
+Off unless `SENTRY_DSN` is set. Then 500 responses (including Fastify's own 5xx errors), unhandled rejections and uncaught exceptions are posted to the Sentry (or Sentry-compatible) ingest URL with: error type, message, stack, request id, method and route pattern. No bodies, headers, tokens or user ids. Set `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` (git sha) so events are attributable. Delivery failures are swallowed so reporting can never break a request. The reporter has no SDK dependency; if you later want breadcrumbs or performance traces, swap in `@sentry/node` behind the `ErrorReporter` interface (`apps/api/src/lib/error-reporter.ts`).
 
 ## Metrics
 
@@ -56,7 +56,7 @@ Off unless `SENTRY_DSN` is set. Then 5xx responses, unhandled rejections and unc
 | --- | --- | --- |
 | `wato_http_requests_total{method,route,status}` | counter | `route` is the route pattern, `status` the class (`2xx`..) |
 | `wato_http_request_duration_seconds{method,route}` | histogram | |
-| `wato_unhandled_errors_total` | counter | Also what Sentry receives |
+| `wato_unhandled_errors_total` | counter | Unexpected 500s; also what Sentry receives. Deliberate 502/503 are only in the request counter |
 | `wato_realtime_connections` | gauge | Open WebSockets |
 | `wato_realtime_connections_total`, `_messages_received_total`, `_events_sent_total`, `_slow_consumers_total` | counter | Since process start |
 | `wato_process_uptime_seconds`, `wato_process_resident_memory_bytes` | gauge | |
