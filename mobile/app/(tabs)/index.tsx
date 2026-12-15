@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { AppState, FlatList, StyleSheet, View, type ViewToken } from 'react-native'
+import { AppState, FlatList, StyleSheet, View, type ListViewToken as ViewToken } from 'react-native'
 import { router } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ClipCard } from '../../components/feed/clip-card'

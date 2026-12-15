@@ -1,5 +1,5 @@
 import { StyleSheet, View } from 'react-native'
-import type { BottomTabBarProps } from '@react-navigation/bottom-tabs'
+import type { BottomTabBarProps } from 'expo-router/build/layouts/Tabs'
 import { router } from 'expo-router'
 import Animated, { useAnimatedStyle, useReducedMotion, withSpring } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -64,7 +64,7 @@ function TabItem({
   )
 }
 
-export function TabBar({ state, navigation }: BottomTabBarProps) {
+export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
   const activeName = state.routes[state.index]?.name
@@ -109,8 +109,8 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
             focused={focused}
             onPress={() => {
               if (!route) return
-              const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true })
-              if (!focused && !event.defaultPrevented) navigation.navigate(route.name, route.params)
+              const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true })
+              if (!focused && !event.defaultPrevented) navigateToTab(route.key)
             }}
             // Hidden entry to the design gallery (dev builds only).
             onLongPress={__DEV__ && def.name === 'profile' ? () => {

@@ -6,10 +6,6 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "scheme": "wato",
-    "splash": {
-      "resizeMode": "contain",
-      "backgroundColor": "#0C0B0A"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.wato.app",
@@ -127,7 +123,11 @@
           "recordAudioAndroid": true
         }
       ],
-      "expo-video"
+      "expo-video",
+      [
+        "expo-splash-screen",
+        { "backgroundColor": "#0C0B0A", "resizeMode": "contain" }
+      ]
     ]
   }
 }

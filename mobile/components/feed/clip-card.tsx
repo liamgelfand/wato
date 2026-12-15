@@ -183,7 +183,7 @@ function ClipCardBase({
 export const ClipCard = memo(ClipCardBase)
 
 const styles = StyleSheet.create({
-  center: { alignItems: 'center', justifyContent: 'center', ...StyleSheet.absoluteFillObject },
+  center: { alignItems: 'center', justifyContent: 'center', ...StyleSheet.absoluteFill },
   disc: { width: 72, height: 72, borderRadius: radii.full, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
   topScrim: { position: 'absolute', top: 0, left: 0, right: 0 },
   bottomScrim: { position: 'absolute', bottom: 0, left: 0, right: 0 },
