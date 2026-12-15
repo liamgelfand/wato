@@ -2,8 +2,9 @@ import type { ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { router } from 'expo-router'
 import type { PublicUser } from '../../lib/api-v2/endpoints'
-import { spacing } from '../../theme/layout'
+import { radii, spacing } from '../../theme/layout'
 import { Avatar } from '../ui/avatar'
+import { Card } from '../ui/card'
 import { Pressable } from '../ui/pressable'
 import { Text } from '../ui/text'
 
@@ -19,7 +20,7 @@ type Props = {
 export function UserRow({ user, subtitle, actions, link = true }: Props) {
   const name = user.displayName || user.username
   return (
-    <View style={styles.row}>
+    <Card radius={radii.md} style={styles.row}>
       <Pressable
         accessibilityLabel={`${name}, @${user.username}`}
         disabled={!link}
@@ -38,12 +39,12 @@ export function UserRow({ user, subtitle, actions, link = true }: Props) {
         </View>
       </Pressable>
       {actions ? <View style={styles.actions}>{actions}</View> : null}
-    </View>
+    </Card>
   )
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 56 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 56, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   text: { flex: 1, gap: 2 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

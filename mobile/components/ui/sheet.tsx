@@ -97,7 +97,7 @@ export function Sheet({ visible, onClose, title, children }: SheetProps) {
               styles.sheet,
               {
                 backgroundColor: colors.surfaceRaised,
-                borderColor: colors.border,
+                borderColor: colors.borderCard,
                 paddingBottom: Math.max(insets.bottom, spacing.md),
                 maxHeight: screenHeight * 0.85,
               },
@@ -105,7 +105,7 @@ export function Sheet({ visible, onClose, title, children }: SheetProps) {
             ]}
           >
             <View style={styles.handleZone}>
-              <View style={[styles.handle, { backgroundColor: colors.borderStrong }]} />
+              <View style={[styles.handle, { backgroundColor: colors.borderInput }]} />
             </View>
             {title ? (
               <Text variant="heading" style={styles.title}>

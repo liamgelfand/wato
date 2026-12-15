@@ -7,7 +7,7 @@ export function Divider({ inset = 0 }: { inset?: number }) {
     <View
       accessible={false}
       importantForAccessibility="no"
-      style={{ height: StyleSheet.hairlineWidth, marginLeft: inset, backgroundColor: colors.border }}
+      style={{ height: StyleSheet.hairlineWidth, marginLeft: inset, backgroundColor: colors.borderSubtle }}
     />
   )
 }

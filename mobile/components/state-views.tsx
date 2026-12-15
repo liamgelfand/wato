@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native'
 import { describeError, isApiError } from '../lib/api-v2/errors'
-import { spacing } from '../theme/layout'
+import { radii, spacing } from '../theme/layout'
 import { EmptyState } from './ui/empty-state'
 import { Skeleton } from './ui/skeleton'
 
@@ -10,7 +10,7 @@ export function RowSkeletons({ count = 5 }: { count?: number }) {
     <View style={styles.rows} accessibilityLabel="Loading" accessibilityRole="progressbar">
       {Array.from({ length: count }, (_, i) => (
         <View key={i} style={styles.row}>
-          <Skeleton width={44} height={44} radius={22} />
+          <Skeleton width={44} height={44} radius={radii.full} />
           <View style={styles.lines}>
             <Skeleton width="45%" height={14} />
             <Skeleton width="30%" height={12} />

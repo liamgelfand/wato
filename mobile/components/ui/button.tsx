@@ -1,6 +1,7 @@
 import { ActivityIndicator, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
 import { useTheme } from '../../theme/use-theme'
 import { MIN_TOUCH, radii, spacing } from '../../theme/layout'
+import { continuous } from '../../theme/surface'
 import { Icon, type IconName } from './icon'
 import { Pressable, type AppPressableProps } from './pressable'
 import { Text } from './text'
@@ -34,8 +35,8 @@ export function Button({
 
   const palette = {
     primary: { bg: colors.accent, fg: colors.onAccent, border: 'transparent' },
-    secondary: { bg: colors.surfaceRaised, fg: colors.text, border: colors.borderStrong },
-    ghost: { bg: 'transparent', fg: colors.accentText, border: 'transparent' },
+    secondary: { bg: colors.surfaceRaised, fg: colors.text, border: colors.borderControl },
+    ghost: { bg: 'transparent', fg: colors.accentText, border: colors.borderControl },
     destructive: { bg: colors.danger, fg: colors.onDanger, border: 'transparent' },
   }[variant]
 
@@ -73,12 +74,13 @@ const styles = StyleSheet.create({
   base: {
     minHeight: MIN_TOUCH + 4,
     borderRadius: radii.md,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
+    ...continuous,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.lg - 4,
   },
-  lg: { minHeight: 56, borderRadius: radii.lg },
+  lg: { minHeight: 56, borderRadius: radii.md },
   full: { alignSelf: 'stretch' },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   disabled: { opacity: 0.45 },

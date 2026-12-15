@@ -6,6 +6,28 @@ export type SemanticColors = {
   surface: string
   surfaceRaised: string
   surfaceSunken: string
+  /** Dark mode elevation step above surfaceRaised (menus, popovers). No shadows in dark. */
+  surfaceOverlay: string
+  /** Dividers and list-row separators. Hairline. */
+  borderSubtle: string
+  /** Cards, sheets, tiles. Hairline. */
+  borderCard: string
+  /** Chips, secondary buttons, avatars, pills. Hairline to 1. */
+  borderControl: string
+  /** Text fields. Solid; >= 3:1 on surface and surfaceRaised (WCAG 1.4.11). */
+  borderInput: string
+  /** Selected and focus states (2px). */
+  borderSelected: string
+  /** Edge of translucent/blurred chrome. */
+  borderGlass: string
+  /** Tint laid over blurred chrome. */
+  glassTint: string
+  /** Shadow color for light-mode elevation; unused in dark. */
+  shadow: string
+  /** Skeleton base and shimmer fills. */
+  skeletonBase: string
+  skeletonShimmer: string
+  /** Aliases kept for older call sites: border = borderCard, borderStrong = borderControl. */
   border: string
   borderStrong: string
   text: string
@@ -26,14 +48,28 @@ export type SemanticColors = {
   /** Text/icons drawn over video. Always light, independent of theme. */
   onVideo: string
   onVideoMuted: string
+  /** Pill/chip chrome over video. */
+  videoPill: string
+  videoPillBorder: string
 }
 
 export const darkColors: SemanticColors = {
   surface: '#0C0B0A',
   surfaceRaised: '#171513',
   surfaceSunken: '#070606',
-  border: '#2B2825',
-  borderStrong: '#413D38',
+  surfaceOverlay: '#211F1C',
+  borderSubtle: 'rgba(255,245,235,0.06)',
+  borderCard: 'rgba(255,245,235,0.10)',
+  borderControl: 'rgba(255,245,235,0.16)',
+  borderInput: '#7D776D',
+  borderSelected: '#FF5B2E',
+  borderGlass: 'rgba(255,255,255,0.18)',
+  glassTint: 'rgba(12,11,10,0.55)',
+  shadow: '#000000',
+  skeletonBase: 'rgba(255,255,255,0.06)',
+  skeletonShimmer: 'rgba(255,255,255,0.12)',
+  border: 'rgba(255,245,235,0.10)',
+  borderStrong: 'rgba(255,245,235,0.16)',
   text: '#F5F2EC',
   textMuted: '#A39E95',
   textFaint: '#6F6A62',
@@ -49,14 +85,27 @@ export const darkColors: SemanticColors = {
   scrim: 'rgba(0,0,0,0.62)',
   onVideo: '#FFFFFF',
   onVideoMuted: 'rgba(255,255,255,0.78)',
+  videoPill: 'rgba(0,0,0,0.45)',
+  videoPillBorder: 'rgba(255,255,255,0.28)',
 }
 
 export const lightColors: SemanticColors = {
   surface: '#F6F3EC',
   surfaceRaised: '#FFFFFF',
   surfaceSunken: '#ECE8DE',
-  border: '#DCD6C8',
-  borderStrong: '#BDB6A5',
+  surfaceOverlay: '#FFFFFF',
+  borderSubtle: 'rgba(30,20,0,0.06)',
+  borderCard: 'rgba(30,20,0,0.08)',
+  borderControl: 'rgba(30,20,0,0.12)',
+  borderInput: '#8A8374',
+  borderSelected: '#CF3510',
+  borderGlass: 'rgba(255,255,255,0.6)',
+  glassTint: 'rgba(246,243,236,0.6)',
+  shadow: '#1E1400',
+  skeletonBase: 'rgba(30,20,0,0.06)',
+  skeletonShimmer: 'rgba(30,20,0,0.12)',
+  border: 'rgba(30,20,0,0.08)',
+  borderStrong: 'rgba(30,20,0,0.12)',
   text: '#15130F',
   textMuted: '#5E5A50',
   textFaint: '#8F897B',
@@ -72,6 +121,8 @@ export const lightColors: SemanticColors = {
   scrim: 'rgba(0,0,0,0.5)',
   onVideo: '#FFFFFF',
   onVideoMuted: 'rgba(255,255,255,0.78)',
+  videoPill: 'rgba(0,0,0,0.45)',
+  videoPillBorder: 'rgba(255,255,255,0.28)',
 }
 
 /** Muted tones for initials avatars; all carry white text at AA. */
@@ -135,8 +186,8 @@ function withLegacy(c: SemanticColors, dark: boolean): AppColors {
     destructiveBg: dark ? '#2A0808' : '#FEE2E2',
     overlay: dark ? 'rgba(0,0,0,0.7)' : 'rgba(0,0,0,0.55)',
     overlayLight: dark ? 'rgba(0,0,0,0.4)' : 'rgba(0,0,0,0.25)',
-    shimmerBase: c.surfaceSunken,
-    shimmerHighlight: c.border,
+    shimmerBase: c.skeletonBase,
+    shimmerHighlight: c.skeletonShimmer,
     tabBar: c.surface,
     headerBlur: c.surface,
   }

@@ -20,7 +20,7 @@ export function EmptyState({ icon, title, body, actionLabel, onAction, secondary
   const { colors } = useTheme()
   return (
     <View style={styles.wrap}>
-      <View style={[styles.mark, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}>
+      <View style={[styles.mark, { backgroundColor: colors.surfaceRaised, borderColor: colors.borderCard }]}>
         <Icon name={icon} size={26} color={colors.accentText} />
       </View>
       <Text variant="title">{title}</Text>

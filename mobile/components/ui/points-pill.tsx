@@ -39,8 +39,8 @@ export function PointsPill({ points, size = 'sm', variant = 'default', style }: 
         styles.pill,
         size === 'md' && styles.md,
         {
-          backgroundColor: onVideo ? 'rgba(0,0,0,0.45)' : colors.accentSubtle,
-          borderColor: onVideo ? 'rgba(255,255,255,0.28)' : 'transparent',
+          backgroundColor: onVideo ? colors.videoPill : colors.accentSubtle,
+          borderColor: onVideo ? colors.videoPillBorder : colors.borderControl,
         },
         style,
         animated,
@@ -60,7 +60,7 @@ const styles = StyleSheet.create({
   pill: {
     alignSelf: 'flex-start',
     borderRadius: radii.full,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },

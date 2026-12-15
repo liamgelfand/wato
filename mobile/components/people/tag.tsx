@@ -7,7 +7,7 @@ import { Text } from '../ui/text'
 export function Tag({ label, accent }: { label: string; accent?: boolean }) {
   const { colors } = useTheme()
   return (
-    <View style={[styles.tag, { borderColor: accent ? colors.accent : colors.borderStrong }]}>
+    <View style={[styles.tag, { borderColor: accent ? colors.borderSelected : colors.borderControl }]}>
       <Text variant="caption" tone={accent ? 'accentText' : 'textMuted'}>
         {label}
       </Text>

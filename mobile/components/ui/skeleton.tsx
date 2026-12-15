@@ -2,9 +2,10 @@ import { useEffect } from 'react'
 import { StyleSheet, View, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native'
 import Animated, {
   Easing,
+  cancelAnimation,
+  makeMutable,
   useAnimatedStyle,
   useReducedMotion,
-  useSharedValue,
   withRepeat,
   withTiming,
 } from 'react-native-reanimated'
@@ -18,16 +19,30 @@ type SkeletonProps = {
   style?: StyleProp<ViewStyle>
 }
 
-// Opacity pulse on the UI thread: no per-frame color interpolation, no layout work.
+// One shared opacity pulse drives every mounted skeleton (UI thread, no per-item animation).
+// It runs only while at least one skeleton is mounted.
+const pulse = makeMutable(1)
+let mounted = 0
+
+function usePulse(reduced: boolean) {
+  useEffect(() => {
+    if (reduced) return
+    if (mounted++ === 0) {
+      pulse.value = withRepeat(withTiming(0.45, { duration: 800, easing: Easing.inOut(Easing.quad) }), -1, true)
+    }
+    return () => {
+      if (--mounted === 0) {
+        cancelAnimation(pulse)
+        pulse.value = 1
+      }
+    }
+  }, [reduced])
+}
+
 function Skeleton({ height = 16, width = '100%', radius = radii.xs, style }: SkeletonProps) {
   const { colors } = useTheme()
   const reduced = useReducedMotion()
-  const pulse = useSharedValue(1)
-
-  useEffect(() => {
-    if (reduced) return
-    pulse.value = withRepeat(withTiming(0.45, { duration: 800, easing: Easing.inOut(Easing.quad) }), -1, true)
-  }, [reduced, pulse])
+  usePulse(reduced)
 
   const animated = useAnimatedStyle(() => ({ opacity: pulse.value }))
 
@@ -35,7 +50,7 @@ function Skeleton({ height = 16, width = '100%', radius = radii.xs, style }: Ske
     <Animated.View
       accessible={false}
       importantForAccessibility="no"
-      style={[{ height, width, borderRadius: radius, backgroundColor: colors.border }, style, animated]}
+      style={[{ height, width, borderRadius: radius, backgroundColor: colors.skeletonShimmer }, style, animated]}
     />
   )
 }
@@ -45,10 +60,10 @@ function SkeletonCard() {
   return (
     <View
       accessibilityLabel="Loading"
-      style={[styles.card, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}
+      style={[styles.card, { backgroundColor: colors.surfaceRaised, borderColor: colors.borderCard }]}
     >
       <View style={styles.row}>
-        <Skeleton height={44} width={44} radius={22} />
+        <Skeleton height={44} width={44} radius={radii.full} />
         <View style={styles.lines}>
           <Skeleton height={14} width="55%" />
           <Skeleton height={12} width="80%" style={{ marginTop: 8 }} />
