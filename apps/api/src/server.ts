@@ -35,7 +35,8 @@ process.on('unhandledRejection', (reason) => {
 process.on('uncaughtException', (err) => {
   app.log.fatal({ err }, 'uncaught exception')
   app.errorReporter.capture(err)
-  void shutdown('uncaughtException', 1)
+  // State is unknown after an uncaught exception: report, then exit at once instead of draining.
+  void app.errorReporter.flush(2000).finally(() => process.exit(1))
 })
 
 try {
