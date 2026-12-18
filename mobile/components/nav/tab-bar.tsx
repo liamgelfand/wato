@@ -1,16 +1,16 @@
-import { Platform, StyleSheet, View } from 'react-native'
+import { Animated as RNAnimated, Platform, StyleSheet, View, useWindowDimensions } from 'react-native'
 import { BlurView } from 'expo-blur'
-import type { BottomTabBarProps } from 'expo-router/build/layouts/Tabs'
+import type { MaterialTopTabBarProps } from 'expo-router/js-top-tabs'
 import { router } from 'expo-router'
-import Animated, { useAnimatedStyle, useReducedMotion, withSpring } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Icon, type IconName } from '../ui/icon'
 import { Pressable } from '../ui/pressable'
 import { Text } from '../ui/text'
 import { useTheme } from '../../theme/use-theme'
 import { MIN_TOUCH, TAB_BAR_HEIGHT, radii } from '../../theme/layout'
-import { pressScale, springs } from '../../theme/motion'
+import { pressScale } from '../../theme/motion'
 import { haptic } from '../../theme/haptics'
+import { indicatorRanges } from '../../lib/tab-bar-metrics'
 
 type TabDef = { name: string; label: string; icon: IconName; iconActive: IconName }
 
@@ -36,14 +36,7 @@ function TabItem({
   onLongPress?: () => void
 }) {
   const { colors } = useTheme()
-  const reduced = useReducedMotion()
   const color = focused ? colors.text : colors.textMuted
-
-  // The accent tick above the active tab grows from the center.
-  const tick = useAnimatedStyle(() => ({
-    opacity: focused ? 1 : 0,
-    transform: [{ scaleX: reduced ? (focused ? 1 : 0) : withSpring(focused ? 1 : 0, springs.snappy) }],
-  }))
 
   return (
     <Pressable
@@ -56,7 +49,6 @@ function TabItem({
       onLongPress={onLongPress}
       style={styles.item}
     >
-      <Animated.View style={[styles.tick, { backgroundColor: colors.accent }, tick]} />
       <Icon name={focused ? def.iconActive : def.icon} size={25} color={color} />
       <Text variant="overline" allowFontScaling={false} style={[styles.label, { color: focused ? colors.text : colors.textMuted }]}>
         {def.label}
@@ -65,9 +57,15 @@ function TabItem({
   )
 }
 
-export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
+const INDICATOR_WIDTH = 22
+
+export function TabBar({ state, emitter, navigateToTab, position }: MaterialTopTabBarProps) {
   const { colors, isDark } = useTheme()
   const insets = useSafeAreaInsets()
+  const { width } = useWindowDimensions()
+  const { inputRange, outputRange } = indicatorRanges(state.routes.length, width, INDICATOR_WIDTH)
+  // Follows the pager position, so it slides under the finger while swiping between tabs.
+  const indicatorX = position.interpolate({ inputRange, outputRange, extrapolate: 'clamp' })
   const activeName = state.routes[state.index]?.name
 
   return (
@@ -75,7 +73,6 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
       style={[
         styles.bar,
         {
-          backgroundColor: Platform.OS === 'ios' ? 'transparent' : colors.surface,
           borderTopColor: colors.borderSubtle,
           height: TAB_BAR_HEIGHT + insets.bottom,
           paddingBottom: insets.bottom,
@@ -83,18 +80,24 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
       ]}
       accessibilityRole="tablist"
     >
-      {/* Blur is iOS-only: Android needs a BlurTargetView wrapping the screens, which is too invasive here. */}
+      {/* Blur is iOS-only: Android needs a BlurTargetView wrapping the screens, so it gets a semi-opaque surface. */}
       {Platform.OS === 'ios' ? (
         <>
           <BlurView
             pointerEvents="none"
-            intensity={40}
+            intensity={60}
             tint={isDark ? 'dark' : 'light'}
             style={StyleSheet.absoluteFill}
           />
           <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.glassTint }]} />
         </>
-      ) : null}
+      ) : (
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.surface, opacity: 0.94 }]} />
+      )}
+      <RNAnimated.View
+        pointerEvents="none"
+        style={[styles.indicator, { backgroundColor: colors.accent, transform: [{ translateX: indicatorX }] }]}
+      />
       {TABS.map((def) => {
         if (def === 'capture') {
           return (
@@ -139,10 +142,15 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
 
 const styles = StyleSheet.create({
   bar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
     flexDirection: 'row',
     alignItems: 'center',
     borderTopWidth: StyleSheet.hairlineWidth,
   },
+  indicator: { position: 'absolute', top: 0, left: 0, width: INDICATOR_WIDTH, height: 3, borderBottomLeftRadius: 3, borderBottomRightRadius: 3 },
   item: {
     flex: 1,
     height: TAB_BAR_HEIGHT,
@@ -151,7 +159,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 3,
   },
-  tick: { position: 'absolute', top: 0, width: 22, height: 3, borderBottomLeftRadius: 3, borderBottomRightRadius: 3 },
   label: { fontSize: 10, lineHeight: 12, letterSpacing: 0.6 },
   capture: {
     width: 56,

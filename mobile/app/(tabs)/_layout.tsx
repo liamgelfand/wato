@@ -1,4 +1,4 @@
-import { Tabs } from 'expo-router'
+import { TopTabs } from 'expo-router/js-top-tabs'
 import { TabBar } from '../../components/nav/tab-bar'
 import { useSession } from '../../components/auth/auth-provider'
 
@@ -8,14 +8,16 @@ export default function TabLayout() {
   if (session.status !== 'signedIn') return null
 
   return (
-    <Tabs
+    // Swipeable pager; the bar floats over the scenes so the feed video fills the screen behind it.
+    <TopTabs
+      tabBarPosition="bottom"
       tabBar={(props) => <TabBar {...props} />}
-      screenOptions={{ headerShown: false, lazy: true }}
+      screenOptions={{ lazy: true, swipeEnabled: true }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Feed' }} />
-      <Tabs.Screen name="explore" options={{ title: 'Dares' }} />
-      <Tabs.Screen name="friends" options={{ title: 'Groups' }} />
-      <Tabs.Screen name="profile" options={{ title: 'You' }} />
-    </Tabs>
+      <TopTabs.Screen name="index" options={{ title: 'Feed' }} />
+      <TopTabs.Screen name="explore" options={{ title: 'Dares' }} />
+      <TopTabs.Screen name="friends" options={{ title: 'Groups' }} />
+      <TopTabs.Screen name="profile" options={{ title: 'You' }} />
+    </TopTabs>
   )
 }
