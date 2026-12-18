@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Modal, Pressable as RNPressable, StyleSheet, View, useWindowDimensions } from 'react-native'
+import { KeyboardAvoidingView, Modal, Platform, Pressable as RNPressable, StyleSheet, View, useWindowDimensions } from 'react-native'
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
 import Animated, {
   interpolate,
@@ -82,6 +82,7 @@ export function Sheet({ visible, onClose, title, children }: SheetProps) {
   return (
     <Modal transparent statusBarTranslucent animationType="none" onRequestClose={onClose}>
       <GestureHandlerRootView style={styles.root}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.root}>
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }, scrimStyle]}>
           <RNPressable
             style={StyleSheet.absoluteFill}
@@ -115,6 +116,7 @@ export function Sheet({ visible, onClose, title, children }: SheetProps) {
             {children}
           </Animated.View>
         </GestureDetector>
+        </KeyboardAvoidingView>
       </GestureHandlerRootView>
     </Modal>
   )
