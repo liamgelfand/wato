@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { AppState, FlatList, StyleSheet, View, type ListViewToken as ViewToken } from 'react-native'
+import { AppState, FlatList, StyleSheet, View, useWindowDimensions, type ListViewToken as ViewToken } from 'react-native'
 import { router } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ClipCard } from '../../components/feed/clip-card'
 import { useClipActions } from '../../components/feed/clip-actions'
 import { UploadStatus } from '../../components/dares/upload-status'
 import { useCurrentUser } from '../../components/auth/auth-provider'
+import { ClipComments } from '../../components/social/clip-social'
+import { Sheet } from '../../components/ui/sheet'
 import { ErrorState } from '../../components/state-views'
 import { Skeleton } from '../../components/ui/skeleton'
 import { EmptyState } from '../../components/ui/empty-state'
 import { useScreenFocused } from '../../hooks/use-screen-focused'
 import type { Attempt } from '../../lib/api-v2/endpoints'
 import { api } from '../../lib/auth/runtime'
+import { feedAudio, useFeedMuted } from '../../lib/dares/feed-audio'
 import { FeedController, shouldLoadMore } from '../../lib/dares/feed-state'
 import { useTheme } from '../../theme/use-theme'
 import { spacing } from '../../theme/layout'
@@ -40,12 +43,14 @@ export default function FeedScreen() {
   const insets = useSafeAreaInsets()
   const me = useCurrentUser()
   const focused = useScreenFocused()
+  const { height } = useWindowDimensions()
   const controller = useMemo(() => new FeedController<Attempt>((cursor) => api.feed.list('all', cursor)), [])
   const feed = useSyncExternalStore(controller.subscribe, controller.getState)
   const [appActive, setAppActive] = useState(AppState.currentState === 'active')
   const [pageHeight, setPageHeight] = useState(0)
   const [activeIndex, setActiveIndex] = useState(0)
-  const [muted, setMuted] = useState(true)
+  const muted = useFeedMuted()
+  const [commentsFor, setCommentsFor] = useState<Attempt | null>(null)
   const lastIndex = useRef(0)
   const stateRef = useRef(feed)
   stateRef.current = feed
@@ -76,7 +81,8 @@ export default function FeedScreen() {
   }).current
 
   const openDetail = useCallback((a: Attempt) => router.push({ pathname: '/clip/[id]', params: { id: a.id } }), [])
-  const toggleMute = useCallback(() => setMuted((m) => !m), [])
+  const toggleMute = useCallback(() => feedAudio.toggle(), [])
+  const openComments = useCallback((a: Attempt) => setCommentsFor(a), [])
 
   if (feed.status === 'loading') return <FeedSkeleton />
   if (feed.status === 'error') {
@@ -123,6 +129,7 @@ export default function FeedScreen() {
               muted={muted}
               onToggleMute={toggleMute}
               onOpenDetail={openDetail}
+              onComments={openComments}
               onShare={handlers.onShare}
               onMore={handlers.onMore}
               onConfirm={item.dare.giver.id === me.id ? handlers.onConfirm : undefined}
@@ -148,6 +155,11 @@ export default function FeedScreen() {
       <View pointerEvents="box-none" style={[styles.status, { top: insets.top + spacing.sm }]}>
         <UploadStatus />
       </View>
+      <Sheet visible={!!commentsFor} onClose={() => setCommentsFor(null)} title="Comments">
+        <View style={{ height: height * 0.5 }}>
+          {commentsFor ? <ClipComments attemptId={commentsFor.id} myUserId={me.id} isClipOwner={commentsFor.user.id === me.id} /> : null}
+        </View>
+      </Sheet>
       {sheets}
     </View>
   )

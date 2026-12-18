@@ -13,6 +13,7 @@ import { Sheet } from '../../components/ui/sheet'
 import { Skeleton } from '../../components/ui/skeleton'
 import { useResource } from '../../hooks/use-resource'
 import { useScreenFocused } from '../../hooks/use-screen-focused'
+import { feedAudio, useFeedMuted } from '../../lib/dares/feed-audio'
 import { isApiError } from '../../lib/api-v2/errors'
 import { api } from '../../lib/auth/runtime'
 import { useTheme } from '../../theme/use-theme'
@@ -24,7 +25,7 @@ export default function ClipDetailScreen() {
   const { height } = useWindowDimensions()
   const focused = useScreenFocused()
   const me = useCurrentUser()
-  const [muted, setMuted] = useState(false)
+  const muted = useFeedMuted()
   const [commentsOpen, setCommentsOpen] = useState(false)
   const clip = useResource(() => api.attempts.get(String(id)), [id])
   const { handlers, sheets } = useClipActions({
@@ -74,7 +75,7 @@ export default function ClipDetailScreen() {
         active={focused}
         near
         muted={muted}
-        onToggleMute={() => setMuted((m) => !m)}
+        onToggleMute={feedAudio.toggle}
         onClose={() => router.back()}
         onShare={handlers.onShare}
         onMore={handlers.onMore}

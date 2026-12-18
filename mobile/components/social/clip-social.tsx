@@ -55,6 +55,18 @@ export function ClipReactions({ attemptId }: { attemptId: string }) {
   return <ReactionBar state={state} onReact={onReact} orientation="horizontal" tone="surface" />
 }
 
+/** Comment count for a clip (first page, kept current by realtime), for badges outside the comment list. */
+export function useCommentCount(attemptId: string, enabled = true) {
+  const list = useResource(async () => (enabled ? (await api.comments.list(attemptId)).items.length : 0), [attemptId, enabled])
+  const { setData } = list
+  useRealtime((e) => {
+    if (!enabled) return
+    if (e.type === 'comment.created' && e.comment.attemptId === attemptId) setData((n) => (n ?? 0) + 1)
+    else if (e.type === 'comment.removed' && e.attemptId === attemptId) setData((n) => Math.max(0, (n ?? 0) - 1))
+  }, attemptId)
+  return list.data ?? 0
+}
+
 /** Live comments on a clip: new ones arrive over the realtime socket while this is mounted. */
 export function ClipComments({ attemptId, myUserId, isClipOwner }: { attemptId: string; myUserId: string; isClipOwner: boolean }) {
   const { colors } = useTheme()

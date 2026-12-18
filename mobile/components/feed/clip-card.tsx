@@ -10,6 +10,8 @@ import { Icon } from '../ui/icon'
 import { IconButton } from '../ui/icon-button'
 import { Pressable } from '../ui/pressable'
 import { Text } from '../ui/text'
+import { formatCount } from '../ui/reaction-bar'
+import { useCommentCount } from '../social/clip-social'
 import { useTheme } from '../../theme/use-theme'
 import { MIN_TOUCH, radii, spacing } from '../../theme/layout'
 import { duration, springs } from '../../theme/motion'
@@ -25,6 +27,8 @@ export type ClipCardProps = {
   muted: boolean
   onToggleMute: () => void
   onOpenDetail?: (a: Attempt) => void
+  /** Opens the comments sheet; shows the comment button in the action rail when set. */
+  onComments?: (a: Attempt) => void
   onShare?: (a: Attempt) => void
   onMore?: (a: Attempt) => void
   /** Group-dare clips awaiting the dare-giver's call; only passed when the viewer is the giver. */
@@ -63,6 +67,18 @@ function ClipVideo({ uri, play, muted, onReady }: { uri: string; play: boolean; 
   )
 }
 
+function CommentButton({ attempt, onPress, color }: { attempt: Attempt; onPress: () => void; color: string }) {
+  const count = useCommentCount(attempt.id)
+  return (
+    <Pressable accessibilityLabel={`Comments, ${count}`} accessibilityHint="Opens comments" style={styles.railButton} onPress={onPress}>
+      <Icon name="chatbubble-outline" size={26} color={color} />
+      <Text variant="caption" tone="onVideo" style={styles.shadow} accessibilityElementsHidden>
+        {formatCount(count)}
+      </Text>
+    </Pressable>
+  )
+}
+
 function ClipCardBase({
   attempt,
   height,
@@ -71,6 +87,7 @@ function ClipCardBase({
   muted,
   onToggleMute,
   onOpenDetail,
+  onComments,
   onShare,
   onMore,
   onConfirm,
@@ -85,6 +102,7 @@ function ClipCardBase({
   const flash = useSharedValue(0)
   const playback = attempt.clip.playback
   const name = attempt.user.displayName || attempt.user.username
+  const giverName = attempt.dare.giver.displayName || attempt.dare.giver.username
   const poster = playback?.posterUrl ?? playback?.thumbnailUrl ?? null
 
   const toggle = () => {
@@ -139,9 +157,12 @@ function ClipCardBase({
       <View style={[styles.bottom, { paddingBottom: bottomInset + spacing.md }]} pointerEvents="box-none">
         <View style={styles.meta} pointerEvents="box-none">
           {attempt.status === 'PENDING_CONFIRMATION' ? (
-            <View style={styles.pending} accessible accessibilityLabel="Waiting for the dare giver to confirm">
+            <View style={styles.pending} accessible accessibilityLabel={`Not confirmed yet. Dare from ${giverName}`}>
               <Text variant="caption" tone="onVideo">
-                Waiting for {attempt.dare.giver.displayName || attempt.dare.giver.username} to confirm
+                Not confirmed yet
+              </Text>
+              <Text variant="caption" tone="onVideo" style={styles.pendingGiver} numberOfLines={1}>
+                Dare from {giverName}
               </Text>
             </View>
           ) : null}
@@ -165,6 +186,7 @@ function ClipCardBase({
         </View>
 
         <View style={styles.rail}>
+          {onComments ? <CommentButton attempt={attempt} onPress={() => onComments(attempt)} color={colors.onVideo} /> : null}
           <Pressable accessibilityLabel="Share clip" style={styles.railButton} onPress={() => onShare?.(attempt)}>
             <Icon name="arrow-redo-outline" size={26} color={colors.onVideo} />
             <Text variant="caption" tone="onVideo" style={styles.shadow} accessibilityElementsHidden>
@@ -191,7 +213,8 @@ const styles = StyleSheet.create({
   spacer: { flex: 1 },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingLeft: spacing.md, paddingRight: spacing.sm, flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm },
   meta: { flex: 1, gap: spacing.sm },
-  pending: { alignSelf: 'flex-start', paddingHorizontal: spacing.sm + 2, minHeight: 28, justifyContent: 'center', borderRadius: radii.full, backgroundColor: 'rgba(0,0,0,0.45)' },
+  pending: { alignSelf: 'flex-start', paddingHorizontal: spacing.sm + 2, minHeight: 28, paddingVertical: spacing.xs, justifyContent: 'center', borderRadius: radii.md, backgroundColor: 'rgba(0,0,0,0.45)' },
+  pendingGiver: { fontSize: 11, opacity: 0.8 },
   metaTap: { gap: spacing.sm + 2, paddingBottom: spacing.xs },
   dare: { textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 8, textShadowOffset: { width: 0, height: 1 } },
   author: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
