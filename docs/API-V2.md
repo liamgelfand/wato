@@ -62,7 +62,9 @@ values. Secrets have **no defaults**.
 | `GOOGLE_CLIENT_IDS` | for Google sign-in | Comma-separated OAuth client ids (iOS, Android, web) | `1234-abc.apps.googleusercontent.com` |
 | `EMAIL_PROVIDER` | no | `console` (dev only, rejected in production) or `resend` | `console` |
 | `RESEND_API_KEY`, `EMAIL_FROM` | with `resend` | Resend API key and sender | `re_xxx`, `Wato <no-reply@example.com>` |
-| `MEDIA_PROVIDER` | no | `fake` (in-memory Stream + R2, dev/test only, rejected in production) or `cloudflare` | `fake` |
+| `MEDIA_PROVIDER` | no | `fake` (in-memory Stream + R2), `local` (files on disk served by the API, see "Local media") or `cloudflare`. `fake` and `local` are rejected in production | `fake` |
+| `PUBLIC_BASE_URL` | with `local` on a phone | Origin clients reach the API at, used in `local` media URLs. For Expo Go on a phone this must be the PC's LAN address, not localhost | `http://192.168.1.20:4000` (default `http://localhost:$PORT`) |
+| `LOCAL_MEDIA_DIR` | no | Where `local` keeps videos and posters (git-ignored) | `apps/api/.local-media` |
 | `REPORT_HIDE_THRESHOLD` | no | Distinct open reporters after which a dare or clip is hidden automatically (1 to 50) | `3` |
 | `CLIP_MAX_SECONDS` | no | Longest clip, 30 to 60. Enforced by Stream at upload and re-checked from the webhook duration | `60` |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_STREAM_API_TOKEN`, `STREAM_CUSTOMER_CODE` | with `cloudflare` | Stream account, API token (Stream edit) and `customer-<code>` subdomain | account id, token, code |
@@ -363,6 +365,35 @@ presigning, no SDK) are the real ones. The Cloudflare implementations are unit t
 exercised against live Cloudflare** in CI; verify them in a staging account before launch. With the fake provider locally, finish a
 clip by sending a correctly signed webhook yourself (see `signWebhook` in `src/services/media/webhook.ts`).
 
+### Local media (development)
+
+`MEDIA_PROVIDER=local` keeps video and posters on disk so the feed, clip detail and recording/upload flow work end to end
+without Cloudflare. It is rejected in production, like `fake`.
+
+```bash
+# apps/api/.env
+MEDIA_PROVIDER=local
+PUBLIC_BASE_URL=http://<PC LAN IP>:4000   # NOT localhost: Expo Go on a phone must reach these URLs
+npm run seed:media -w @wato/api           # downloads ~10 stock clips and posters (needs internet, no ffmpeg)
+npm run seed:demo -w @wato/api            # clips now use the real files and their real durations
+```
+
+- Files live in `apps/api/.local-media/` (`LOCAL_MEDIA_DIR` moves it): `videos/<uid>.mp4`, `thumbnails/<uid>.jpg`, `objects/<key>`.
+  The directory is git-ignored; no video is committed.
+- The API serves them under `/local-media/*` (GET/HEAD, HTTP Range supported as iOS requires, content type from the extension,
+  only those three directories; `..`, absolute, backslash and encoded escapes are 404). These URLs are unauthenticated and exempt
+  from the rate limit. They are not in the route table above because they only exist with the local provider.
+- Playback is the plain MP4: `playback.hlsUrl` is an `.mp4` URL (expo-video plays it; the field name is historical).
+- Upload: `POST /dares/:id/attempts` returns a signed, expiring `POST /local-media/upload/:uid` URL. It accepts the mobile uploader's
+  multipart `file` field (or a raw MP4 body), MP4 only, up to 200 MB. Once the app calls `POST /attempts/:id/uploaded`, the same
+  `applyVideoEvent` the Stream webhook uses marks the clip `READY` (duration read from the MP4; longer than `CLIP_MAX_SECONDS` is
+  `REJECTED`). Posters use a signed `PUT /local-media/objects/<key>`.
+- `npm run seed:media` reads `apps/api/src/scripts/media-manifest.json` (source page, download URL, author, license and a
+  `good`/`loose` match rating per clip). The clips are Mixkit stock under the Mixkit Video Free License. Reruns skip files that
+  already exist. Most matches are `loose`: Mixkit has no bottle-flip, slow-motion hallway or elaborate-handshake clip.
+- Run `seed:demo` after `seed:media` so clip durations match the files. Without files, `seed:demo` behaves as before and the
+  clips 404.
+
 ## Safety (step 6)
 
 
@@ -515,7 +546,8 @@ poster keys.
 (`<name>.demo@example.edu`, usernames `demo_<name>`), friendships in every state, a block, four dorm/club-style groups
 (`demo-*` slugs) and 14 dares built from the template library (plus one custom dare) in every state: pending, accepted,
 declined, completed, expired, awaiting confirmation, plus a disputed and a still-processing clip. Clips use fixture
-stream uids (`seed-stream-*`) that the fake video provider turns into placeholder playback URLs, so the feed is populated.
+stream uids (`seed-stream-*`) that the fake video provider turns into placeholder playback URLs, so the feed is populated. With `MEDIA_PROVIDER=local` and `npm run seed:media` they play real
+stock videos (see "Local media").
 
 - Idempotent: every row has a deterministic id, email or slug; reruns update in place and refresh the relative dates.
 - Refuses to run when `NODE_ENV=production`.

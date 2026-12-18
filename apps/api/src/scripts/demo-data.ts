@@ -1,8 +1,11 @@
 import { randomBytes } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
 import bcrypt from 'bcryptjs'
 import type { DareCategory } from '@wato/contracts'
 import type { Db } from '../lib/db.js'
 import { findTemplate } from '../services/dare-templates.js'
+import { mp4DurationSec } from '../services/media/mp4.js'
 import { seedCampuses } from './campuses.js'
 
 /**
@@ -119,8 +122,17 @@ const ATTEMPT_STATUS = {
   processing: 'PROCESSING',
 } as const
 
+/** Duration of videos/<uid>.mp4 under the local media root, or null when the file is missing or unreadable. */
+async function localDuration(root: string, uid: string): Promise<number | null> {
+  const buf = await readFile(path.join(root, 'videos', `${uid}.mp4`)).catch(() => null)
+  return buf ? mp4DurationSec(buf) : null
+}
+
 /** Idempotent upsert of the whole demo world. Throws in production. */
-export async function seedDemo(db: Db, opts: { password: string; now?: Date; env?: NodeJS.ProcessEnv }): Promise<SeedSummary> {
+export async function seedDemo(
+  db: Db,
+  opts: { password: string; now?: Date; env?: NodeJS.ProcessEnv; /** Local media root: real clip durations are read from files that seed:media put there. */ mediaRoot?: string },
+): Promise<SeedSummary> {
   assertNotProduction(opts.env)
   const now = opts.now ?? new Date()
   await seedCampuses(db)
@@ -225,18 +237,20 @@ export async function seedDemo(db: Db, opts: { password: string; now?: Date; env
         update: attemptData,
       })
       attempts++
+      const streamUid = `seed-stream-${d.key}-${a.u}`
       const clipData = {
         status: posted ? ('READY' as const) : ('PROCESSING' as const),
         uploadExpiresAt: new Date(now.getTime() + HOUR),
-        durationSec: posted ? 8 + ((i + j) % 4) * 6 : null,
+        // A real file from seed:media (local provider) gives the real duration; otherwise a believable made-up one.
+        durationSec: posted ? ((opts.mediaRoot && (await localDuration(opts.mediaRoot, streamUid))) || 8 + ((i + j) % 4) * 6) : null,
         posterKey: posted ? `seed/posters/${d.key}-${a.u}.jpg` : null,
         pendingPosterKey: null,
         readyAt: postedAt,
       }
       await db.clip.upsert({
         where: { attemptId: attempt.id },
-        // Fake-provider fixture uid: FakeVideoProvider.playback() turns any uid into stable placeholder URLs.
-        create: { attemptId: attempt.id, streamUid: `seed-stream-${d.key}-${a.u}`, ...clipData },
+        // Fixture uid: FakeVideoProvider turns it into placeholder URLs; the local provider serves videos/<uid>.mp4.
+        create: { attemptId: attempt.id, streamUid, ...clipData },
         update: clipData,
       })
       clips++

@@ -1,13 +1,18 @@
 import type { Env } from '../../config/env.js'
 import { CloudflareR2, CloudflareStream } from './cloudflare.js'
 import { FakeObjectStorage, FakeVideoProvider } from './fake.js'
+import { LocalObjectStorage, LocalVideoProvider, localMediaConfig } from './local.js'
 import type { Media } from './types.js'
 
 export type { Media, ObjectStorage, VideoProvider } from './types.js'
 
-/** `MEDIA_PROVIDER=fake` (dev/test) or `cloudflare` (Stream + R2). The env schema guarantees the Cloudflare values exist. */
+/** `MEDIA_PROVIDER=fake` (in-memory, tests), `local` (files on disk served by this API) or `cloudflare` (Stream + R2). The env schema guarantees the Cloudflare values exist. */
 export function createMedia(env: Env): Media {
   if (env.MEDIA_PROVIDER === 'fake') return { video: new FakeVideoProvider(), storage: new FakeObjectStorage() }
+  if (env.MEDIA_PROVIDER === 'local') {
+    const cfg = localMediaConfig(env)
+    return { video: new LocalVideoProvider(cfg), storage: new LocalObjectStorage(cfg) }
+  }
   const need = <T>(v: T | undefined, name: string): T => {
     if (v === undefined) throw new Error(`${name} is required when MEDIA_PROVIDER=cloudflare`)
     return v
