@@ -18,6 +18,7 @@ import { feedAudio, useFeedMuted } from '../../lib/dares/feed-audio'
 import { FeedController, shouldLoadMore } from '../../lib/dares/feed-state'
 import { useTheme } from '../../theme/use-theme'
 import { spacing } from '../../theme/layout'
+import { tabBarInset } from '../../lib/tab-bar-metrics'
 import { haptic } from '../../theme/haptics'
 
 const VIEWABILITY = { itemVisiblePercentThreshold: 70 }
@@ -135,6 +136,7 @@ export default function FeedScreen() {
               onConfirm={item.dare.giver.id === me.id ? handlers.onConfirm : undefined}
               onDispute={item.dare.giver.id === me.id ? handlers.onDispute : undefined}
               topInset={insets.top}
+              bottomInset={tabBarInset(insets.bottom)}
             />
           )}
           ListEmptyComponent={
