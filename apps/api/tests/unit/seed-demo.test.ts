@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DARES, assertNotProduction, resolveDemoPassword } from '../../src/scripts/demo-data.js'
 import { evaluateDarePolicy } from '../../src/services/dare-policy.js'
-import { findTemplate } from '../../src/services/dare-templates.js'
 
 describe('demo seed (no database)', () => {
   it('refuses to run in production', () => {
@@ -19,9 +18,12 @@ describe('demo seed (no database)', () => {
 
   it('only contains dares that pass the dare policy', () => {
     for (const d of DARES) {
-      const content = d.custom ?? (d.tpl ? findTemplate(d.tpl) : undefined)
-      expect(content, d.key).toBeDefined()
-      expect(evaluateDarePolicy(content as { title: string; description: string }), d.key).toEqual({ allowed: true, violations: [] })
+      expect(evaluateDarePolicy(d.custom), d.key).toEqual({ allowed: true, violations: [] })
     }
+  })
+
+  it('keeps exactly one clip awaiting confirmation', () => {
+    const awaiting = DARES.flatMap((d) => d.attempts ?? []).filter((a) => a.kind === 'awaiting')
+    expect(awaiting).toHaveLength(1)
   })
 })

@@ -1,23 +1,23 @@
 {
-  "note": "Stock clips for npm run seed:media. Downloaded into the git-ignored local media directory; never committed. Keys: dare+user match src/scripts/demo-data.ts. fit is good or loose (loose = closest freely licensed clip available).",
+  "note": "Stock clips for npm run seed:media, chosen first; the dares in src/scripts/demo-data.ts are written to match what each clip shows. Downloaded into the git-ignored local media directory; never committed. Keys: dare+user match demo-data.ts. fit is good or loose (loose = closest freely licensed clip available).",
   "clips": [
     {
       "dare": "completed",
       "user": "avery",
-      "template": "Bottle flip chain",
-      "sourcePage": "https://mixkit.co/free-stock-video/drinking-from-a-water-bottle-in-the-park-11885/",
-      "videoUrl": "https://assets.mixkit.co/videos/11885/11885-720.mp4",
-      "thumbnailUrl": "https://assets.mixkit.co/videos/11885/11885-thumb-720-0.jpg",
+      "dareTitle": "Buzzer beater",
+      "sourcePage": "https://mixkit.co/free-stock-video/ball-scoring-in-a-basketball-ring-with-metal-mesh-13733/",
+      "videoUrl": "https://assets.mixkit.co/videos/13733/13733-720.mp4",
+      "thumbnailUrl": "https://assets.mixkit.co/videos/13733/13733-thumb-720-0.jpg",
       "license": "Mixkit Video Free License",
       "licenseUrl": "https://mixkit.co/license/#videoFree",
       "author": "Mixkit (mixkit.co)",
-      "fit": "loose",
-      "reason": "Water bottle in a park, but no flipping: Mixkit has no bottle-flip clip."
+      "fit": "good",
+      "reason": "A basketball drops through a hoop: the shot the dare asks for."
     },
     {
       "dare": "awaiting",
       "user": "eli",
-      "template": "Desk trick shot",
+      "dareTitle": "Trash can three-pointer",
       "sourcePage": "https://mixkit.co/free-stock-video/man-in-an-office-throws-a-ball-of-paper-into-39845/",
       "videoUrl": "https://assets.mixkit.co/videos/39845/39845-720.mp4",
       "thumbnailUrl": "https://assets.mixkit.co/videos/39845/39845-thumb-720-0.jpg",
@@ -25,25 +25,25 @@
       "licenseUrl": "https://mixkit.co/license/#videoFree",
       "author": "Mixkit (mixkit.co)",
       "fit": "good",
-      "reason": "Someone in an office tosses a crumpled paper ball into a bin."
+      "reason": "Someone tosses a crumpled paper ball into a bin."
     },
     {
       "dare": "friends-1",
       "user": "jonah",
-      "template": "Three-ball juggle",
+      "dareTitle": "Keepie-uppie commentary",
       "sourcePage": "https://mixkit.co/free-stock-video/man-juggling-the-ball-in-a-parking-lot-43516/",
       "videoUrl": "https://assets.mixkit.co/videos/43516/43516-720.mp4",
       "thumbnailUrl": "https://assets.mixkit.co/videos/43516/43516-thumb-720-0.jpg",
       "license": "Mixkit Video Free License",
       "licenseUrl": "https://mixkit.co/license/#videoFree",
       "author": "Mixkit (mixkit.co)",
-      "fit": "loose",
-      "reason": "Juggling, but one soccer ball with the feet rather than three soft items by hand."
+      "fit": "good",
+      "reason": "A man keeps a soccer ball in the air with his feet in a parking lot."
     },
     {
       "dare": "friends-2",
       "user": "avery",
-      "template": "Theme song",
+      "dareTitle": "Hairbrush karaoke",
       "sourcePage": "https://mixkit.co/free-stock-video/girl-singing-into-the-microphone-4743/",
       "videoUrl": "https://assets.mixkit.co/videos/4743/4743-720.mp4",
       "thumbnailUrl": "https://assets.mixkit.co/videos/4743/4743-thumb-720-0.jpg",
@@ -56,59 +56,59 @@
     {
       "dare": "towers-hallway",
       "user": "blake",
-      "template": "Slow-motion hallway walk",
-      "sourcePage": "https://mixkit.co/free-stock-video/doctor-walking-down-a-hospital-hallway-4779/",
-      "videoUrl": "https://assets.mixkit.co/videos/4779/4779-720.mp4",
-      "thumbnailUrl": "https://assets.mixkit.co/videos/4779/4779-thumb-720-0.jpg",
+      "dareTitle": "Victory dance",
+      "sourcePage": "https://mixkit.co/free-stock-video/full-shot-of-a-group-of-friends-dancing-40356/",
+      "videoUrl": "https://assets.mixkit.co/videos/40356/40356-720.mp4",
+      "thumbnailUrl": "https://assets.mixkit.co/videos/40356/40356-thumb-720-0.jpg",
       "license": "Mixkit Video Free License",
       "licenseUrl": "https://mixkit.co/license/#videoFree",
       "author": "Mixkit (mixkit.co)",
-      "fit": "loose",
-      "reason": "Person walking down a hallway; a hospital rather than a dorm, and not slow motion."
+      "fit": "good",
+      "reason": "A group of friends dancing hip hop in a parking lot."
     },
     {
       "dare": "towers-hallway",
       "user": "casey",
-      "template": "Slow-motion hallway walk",
-      "sourcePage": "https://mixkit.co/free-stock-video/engineer-walking-in-data-center-hallway-23217/",
-      "videoUrl": "https://assets.mixkit.co/videos/23217/23217-720.mp4",
-      "thumbnailUrl": "https://assets.mixkit.co/videos/23217/23217-thumb-720-0.jpg",
+      "dareTitle": "Victory dance",
+      "sourcePage": "https://mixkit.co/free-stock-video/five-young-people-dancing-a-choreography-in-the-street-51295/",
+      "videoUrl": "https://assets.mixkit.co/videos/51295/51295-720.mp4",
+      "thumbnailUrl": "https://assets.mixkit.co/videos/51295/51295-thumb-720-0.jpg",
       "license": "Mixkit Video Free License",
       "licenseUrl": "https://mixkit.co/license/#videoFree",
       "author": "Mixkit (mixkit.co)",
-      "fit": "loose",
-      "reason": "Second take: person walking down a hallway; a data center rather than a dorm, not slow motion."
+      "fit": "good",
+      "reason": "Five people dancing a choreography on a night-time basketball court."
     },
     {
       "dare": "towers-hallway",
       "user": "dana",
-      "template": "Slow-motion hallway walk",
-      "sourcePage": "https://mixkit.co/free-stock-video/electrical-workers-walking-on-the-hallway-23696/",
-      "videoUrl": "https://assets.mixkit.co/videos/23696/23696-720.mp4",
-      "thumbnailUrl": "https://assets.mixkit.co/videos/23696/23696-thumb-720-0.jpg",
+      "dareTitle": "Victory dance",
+      "sourcePage": "https://mixkit.co/free-stock-video/young-black-haired-girl-dancing-40367/",
+      "videoUrl": "https://assets.mixkit.co/videos/40367/40367-720.mp4",
+      "thumbnailUrl": "https://assets.mixkit.co/videos/40367/40367-thumb-720-0.jpg",
       "license": "Mixkit Video Free License",
       "licenseUrl": "https://mixkit.co/license/#videoFree",
       "author": "Mixkit (mixkit.co)",
-      "fit": "loose",
-      "reason": "Third take: workers walking down a hallway; not a dorm, not slow motion."
+      "fit": "good",
+      "reason": "A girl dancing hip hop under flashing lights."
     },
     {
       "dare": "frisbee-handshake",
       "user": "eli",
-      "template": "Secret handshake",
-      "sourcePage": "https://mixkit.co/free-stock-video/creative-duo-celebrate-project-success-with-fist-bump-8902/",
-      "videoUrl": "https://assets.mixkit.co/videos/8902/8902-720.mp4",
-      "thumbnailUrl": "https://assets.mixkit.co/videos/8902/8902-thumb-720-0.jpg",
+      "dareTitle": "Team huddle cheer",
+      "sourcePage": "https://mixkit.co/free-stock-video/basketball-players-stacking-hands-4588/",
+      "videoUrl": "https://assets.mixkit.co/videos/4588/4588-720.mp4",
+      "thumbnailUrl": "https://assets.mixkit.co/videos/4588/4588-thumb-720-0.jpg",
       "license": "Mixkit Video Free License",
       "licenseUrl": "https://mixkit.co/license/#videoFree",
       "author": "Mixkit (mixkit.co)",
-      "fit": "loose",
-      "reason": "Two people celebrating with a fist bump; closest to a handshake routine available, not an elaborate one."
+      "fit": "good",
+      "reason": "A street basketball team stacks hands in a circle and cheers."
     },
     {
       "dare": "library-plank",
       "user": "ivy",
-      "template": "Plank storytime",
+      "dareTitle": "Plank book report",
       "sourcePage": "https://mixkit.co/free-stock-video/man-doing-plank-exercise-in-his-living-room-36813/",
       "videoUrl": "https://assets.mixkit.co/videos/36813/36813-720.mp4",
       "thumbnailUrl": "https://assets.mixkit.co/videos/36813/36813-thumb-720-0.jpg",
@@ -116,20 +116,20 @@
       "licenseUrl": "https://mixkit.co/license/#videoFree",
       "author": "Mixkit (mixkit.co)",
       "fit": "good",
-      "reason": "Someone holding a plank at home (no storytelling audible)."
+      "reason": "Someone holding a plank at home (no talking audible)."
     },
     {
       "dare": "critics-custom",
       "user": "gia",
-      "template": "Five-star review (custom)",
+      "dareTitle": "Dessert critic",
       "sourcePage": "https://mixkit.co/free-stock-video/face-of-a-girl-eating-a-scoop-of-ice-cream-41227/",
       "videoUrl": "https://assets.mixkit.co/videos/41227/41227-720.mp4",
       "thumbnailUrl": "https://assets.mixkit.co/videos/41227/41227-thumb-720-0.jpg",
       "license": "Mixkit Video Free License",
       "licenseUrl": "https://mixkit.co/license/#videoFree",
       "author": "Mixkit (mixkit.co)",
-      "fit": "loose",
-      "reason": "Close-up of someone tasting ice cream as the dessert; no critic-style commentary."
+      "fit": "good",
+      "reason": "Close-up of someone tasting a scoop of ice cream."
     }
   ]
 }
