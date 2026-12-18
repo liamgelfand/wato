@@ -4,7 +4,6 @@ import path from 'node:path'
 import bcrypt from 'bcryptjs'
 import type { DareCategory } from '@wato/contracts'
 import type { Db } from '../lib/db.js'
-import { findTemplate } from '../services/dare-templates.js'
 import { mp4DurationSec } from '../services/media/mp4.js'
 import { seedCampuses } from './campuses.js'
 
@@ -36,13 +35,13 @@ const USERS = [
   { u: 'avery', name: 'Avery Demo', bio: 'Demo account. Fake person, real husky energy.' },
   { u: 'blake', name: 'Blake Demo', bio: 'Demo account. Dining hall critic.' },
   { u: 'casey', name: 'Casey Demo', bio: 'Demo account. Wall sit record holder (fictional).' },
-  { u: 'dana', name: 'Dana Demo', bio: 'Demo account. Bottle flip enthusiast.' },
+  { u: 'dana', name: 'Dana Demo', bio: 'Demo account. Dance floor regular.' },
   { u: 'eli', name: 'Eli Demo', bio: 'Demo account. Whiteboard artist.' },
   { u: 'finn', name: 'Finn Demo', bio: 'Demo account. Frisbee club.' },
   { u: 'gia', name: 'Gia Demo', bio: 'Demo account. Cooks in a dorm kitchenette.' },
   { u: 'hugo', name: 'Hugo Demo', bio: 'Demo account. Library regular.' },
   { u: 'ivy', name: 'Ivy Demo', bio: 'Demo account. Golden hour chaser.' },
-  { u: 'jonah', name: 'Jonah Demo', bio: 'Demo account. Juggling in progress.' },
+  { u: 'jonah', name: 'Jonah Demo', bio: 'Demo account. Keepie-uppie in progress.' },
   { u: 'kira', name: 'Kira Demo', bio: 'Demo account. Theme songs on request.' },
   { u: 'leo', name: 'Leo Demo', bio: 'Demo account. Blocked by someone, for testing.' },
 ] as const
@@ -72,36 +71,56 @@ type DareSpec = {
   giver: U
   target?: U
   group?: string
-  /** Template id from the template library, or `custom` text (the tests check both against the dare policy). */
-  tpl?: string
-  custom?: { title: string; description: string; category: DareCategory }
+  custom: { title: string; description: string; category: DareCategory }
   /** pending: no response yet; accepted/declined: the target's private response; expired: past expiresAt; attempted: see attempts. */
   state: 'pending' | 'accepted' | 'declined' | 'expired' | 'attempted'
   attempts?: { u: U; kind: AttemptKind }[]
 }
 
+/**
+ * Written around the stock clips in media-manifest.json: each dare with a clip describes what that clip shows.
+ * The dares without clips (pending, accepted, declined, expired) are free to be anything funny.
+ */
 export const DARES: DareSpec[] = [
-  { key: 'pending', giver: 'avery', target: 'blake', tpl: 'funny-sing-menu', state: 'pending' },
-  { key: 'accepted', giver: 'blake', target: 'casey', tpl: 'fitness-wall-sit', state: 'accepted' },
-  { key: 'declined', giver: 'casey', target: 'dana', tpl: 'food-cereal-mix', state: 'declined' },
-  { key: 'completed', giver: 'dana', target: 'avery', tpl: 'skill-bottle-flip', state: 'attempted', attempts: [{ u: 'avery', kind: 'confirmed' }] },
-  { key: 'expired', giver: 'eli', target: 'finn', tpl: 'creative-whiteboard', state: 'expired' },
-  { key: 'awaiting', giver: 'finn', target: 'eli', tpl: 'skill-trick-shot', state: 'attempted', attempts: [{ u: 'eli', kind: 'awaiting' }] },
-  { key: 'friends-1', giver: 'ivy', target: 'jonah', tpl: 'skill-juggle', state: 'attempted', attempts: [{ u: 'jonah', kind: 'confirmed' }] },
-  { key: 'friends-2', giver: 'kira', target: 'avery', tpl: 'creative-theme-song', state: 'attempted', attempts: [{ u: 'avery', kind: 'confirmed' }] },
-  { key: 'friends-3', giver: 'gia', target: 'hugo', tpl: 'food-dorm-gourmet', state: 'accepted' },
+  { key: 'pending', giver: 'avery', target: 'blake', state: 'pending', custom: { title: 'Dining hall opera', description: 'Order your next meal in full opera voice. The server gets a bow.', category: 'FUNNY' } },
+  { key: 'accepted', giver: 'blake', target: 'casey', state: 'accepted', custom: { title: 'Wall sit weather report', description: 'Hold a wall sit while giving a dramatic weather report. Sunny with a chance of shaking legs.', category: 'FITNESS' } },
+  { key: 'declined', giver: 'casey', target: 'dana', state: 'declined', custom: { title: 'Cereal sommelier', description: 'Mix three dining hall cereals and describe the flavor notes with a straight face.', category: 'FOOD' } },
   {
-    key: 'towers-hallway', giver: 'avery', group: 'demo-towers-3rd-floor', tpl: 'funny-slow-mo-walk', state: 'attempted',
-    attempts: [{ u: 'blake', kind: 'confirmed' }, { u: 'casey', kind: 'awaiting' }, { u: 'dana', kind: 'disputed' }],
+    key: 'completed', giver: 'dana', target: 'avery', state: 'attempted', attempts: [{ u: 'avery', kind: 'confirmed' }],
+    custom: { title: 'Buzzer beater', description: 'Sink one shot on the court, then celebrate like it just won the championship.', category: 'SKILL' },
   },
-  { key: 'frisbee-handshake', giver: 'finn', group: 'demo-frisbee-club', tpl: 'social-handshake', state: 'attempted', attempts: [{ u: 'eli', kind: 'confirmed' }, { u: 'jonah', kind: 'processing' }] },
-  { key: 'library-plank', giver: 'hugo', group: 'demo-library-night-owls', tpl: 'fitness-plank-story', state: 'attempted', attempts: [{ u: 'ivy', kind: 'confirmed' }] },
+  { key: 'expired', giver: 'eli', target: 'finn', state: 'expired', custom: { title: 'Whiteboard portrait', description: 'Draw our RA on the common room whiteboard in 20 seconds. Flattering is optional.', category: 'CREATIVE' } },
   {
-    key: 'critics-custom', giver: 'blake', group: 'demo-dining-hall-critics', state: 'attempted',
-    custom: { title: 'Five-star review', description: 'Review the dining hall dessert like a food critic, in under 30 seconds.', category: 'FOOD' },
-    attempts: [{ u: 'gia', kind: 'confirmed' }],
+    key: 'awaiting', giver: 'finn', target: 'eli', state: 'attempted', attempts: [{ u: 'eli', kind: 'awaiting' }],
+    custom: { title: 'Trash can three-pointer', description: 'Crumple up a page of notes and sink it in the trash can from across the room. Call your shot first.', category: 'SKILL' },
   },
-  { key: 'frisbee-open', giver: 'eli', group: 'demo-frisbee-club', tpl: 'outdoors-golden-hour', state: 'pending' },
+  {
+    key: 'friends-1', giver: 'ivy', target: 'jonah', state: 'attempted', attempts: [{ u: 'jonah', kind: 'confirmed' }],
+    custom: { title: 'Keepie-uppie commentary', description: 'Keep a ball in the air with your feet and narrate it like a sports announcer. Drops count as plot twists.', category: 'SKILL' },
+  },
+  {
+    key: 'friends-2', giver: 'kira', target: 'avery', state: 'attempted', attempts: [{ u: 'avery', kind: 'confirmed' }],
+    custom: { title: 'Hairbrush karaoke', description: 'Sing the chorus of your guilty-pleasure song into a hairbrush like the stadium is sold out.', category: 'CREATIVE' },
+  },
+  { key: 'friends-3', giver: 'gia', target: 'hugo', state: 'accepted', custom: { title: 'Instant ramen, five stars', description: 'Upgrade instant ramen with whatever the dorm kitchenette has. Plate it like a fancy restaurant.', category: 'FOOD' } },
+  {
+    key: 'towers-hallway', giver: 'avery', group: 'demo-towers-3rd-floor', state: 'attempted',
+    attempts: [{ u: 'blake', kind: 'confirmed' }, { u: 'casey', kind: 'confirmed' }, { u: 'dana', kind: 'disputed' }],
+    custom: { title: 'Victory dance', description: 'Hit the dance floor like you just aced the exam you did not study for. Bring friends, bring moves.', category: 'FUNNY' },
+  },
+  {
+    key: 'frisbee-handshake', giver: 'finn', group: 'demo-frisbee-club', state: 'attempted', attempts: [{ u: 'eli', kind: 'confirmed' }, { u: 'jonah', kind: 'processing' }],
+    custom: { title: 'Team huddle cheer', description: 'Get your friends in a circle, stack hands, and invent a team cheer with zero rehearsal.', category: 'SOCIAL' },
+  },
+  {
+    key: 'library-plank', giver: 'hugo', group: 'demo-library-night-owls', state: 'attempted', attempts: [{ u: 'ivy', kind: 'confirmed' }],
+    custom: { title: 'Plank book report', description: 'Hold a plank while summarizing a book you only skimmed. Confidence is mandatory.', category: 'FITNESS' },
+  },
+  {
+    key: 'critics-custom', giver: 'blake', group: 'demo-dining-hall-critics', state: 'attempted', attempts: [{ u: 'gia', kind: 'confirmed' }],
+    custom: { title: 'Dessert critic', description: 'Take a bite of the dining hall dessert and give a one-line review with a score out of five.', category: 'FOOD' },
+  },
+  { key: 'frisbee-open', giver: 'eli', group: 'demo-frisbee-club', state: 'pending', custom: { title: 'Sunset frisbee toss', description: 'Catch a frisbee at golden hour and post the best throw of the week.', category: 'OUTDOORS' } },
 ]
 
 export interface SeedSummary {
@@ -190,9 +209,7 @@ export async function seedDemo(
   let attempts = 0
   let clips = 0
   for (const [i, d] of DARES.entries()) {
-    const tpl = d.tpl ? findTemplate(d.tpl) : undefined
-    const content = d.custom ?? tpl
-    if (!content) throw new Error(`Unknown dare template for ${d.key}`)
+    const content = d.custom
     const dareId = `seed_dare_${d.key}`
     const createdAt = new Date(now.getTime() - (d.state === 'expired' ? 10 * DAY : (i % 6) * DAY + 3 * HOUR))
     const completed = d.target && d.attempts?.some((a) => a.kind === 'confirmed')
@@ -200,7 +217,7 @@ export async function seedDemo(
       giverId: id(d.giver),
       targetUserId: d.target ? id(d.target) : null,
       groupId: d.group ? (groupIds.get(d.group) as string) : null,
-      templateId: tpl?.id ?? null,
+      templateId: null,
       title: content.title,
       description: content.description,
       category: content.category,

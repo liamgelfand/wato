@@ -390,7 +390,8 @@ npm run seed:demo -w @wato/api            # clips now use the real files and the
   `REJECTED`). Posters use a signed `PUT /local-media/objects/<key>`.
 - `npm run seed:media` reads `apps/api/src/scripts/media-manifest.json` (source page, download URL, author, license and a
   `good`/`loose` match rating per clip). The clips are Mixkit stock under the Mixkit Video Free License. Reruns skip files that
-  already exist. Most matches are `loose`: Mixkit has no bottle-flip, slow-motion hallway or elaborate-handshake clip.
+  already exist. The clips were chosen first and the seeded dares in `demo-data.ts` describe what each clip shows; a clip that
+  does not fit its dare gets dropped from the manifest instead of kept as a bad match.
 - Run `seed:demo` after `seed:media` so clip durations match the files. Without files, `seed:demo` behaves as before and the
   clips 404.
 
