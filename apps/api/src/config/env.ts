@@ -58,7 +58,11 @@ const envSchema = z
     EMAIL_FROM: z.string().min(3).optional(),
 
     // Video (Cloudflare Stream) and objects (R2). `fake` is in-memory and rejected in production.
-    MEDIA_PROVIDER: z.enum(['fake', 'cloudflare']).default('fake'),
+    MEDIA_PROVIDER: z.enum(['fake', 'local', 'cloudflare']).default('fake'),
+    /** Where `MEDIA_PROVIDER=local` keeps videos, thumbnails and posters. Defaults to apps/api/.local-media. */
+    LOCAL_MEDIA_DIR: z.string().min(1).optional(),
+    /** Origin clients reach this API at, used in `local` media URLs. A phone needs the PC's LAN address, not localhost. */
+    PUBLIC_BASE_URL: z.url().optional(),
     /** Longest clip accepted; Stream enforces it at upload and the webhook re-checks the real duration. */
     CLIP_MAX_SECONDS: z.coerce.number().int().min(30).max(60).default(60),
     /** Distinct reporters after which a dare or clip is hidden automatically, pending moderator review. */
@@ -97,8 +101,8 @@ const envSchema = z
       }
     }
     if (env.NODE_ENV === 'production') {
-      if (env.MEDIA_PROVIDER === 'fake') {
-        ctx.addIssue({ code: 'custom', path: ['MEDIA_PROVIDER'], message: 'fake media is not allowed in production' })
+      if (env.MEDIA_PROVIDER === 'fake' || env.MEDIA_PROVIDER === 'local') {
+        ctx.addIssue({ code: 'custom', path: ['MEDIA_PROVIDER'], message: `${env.MEDIA_PROVIDER} media is not allowed in production` })
       }
       if (env.EMAIL_PROVIDER === 'console') {
         ctx.addIssue({ code: 'custom', path: ['EMAIL_PROVIDER'], message: 'console email is not allowed in production' })

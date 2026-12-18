@@ -19,6 +19,7 @@ import { feedRoutes } from './routes/feed.js'
 import { groupRoutes } from './routes/groups.js'
 import { healthRoutes } from './routes/health.js'
 import { juryRoutes } from './routes/jury.js'
+import { localMediaRoutes } from './routes/local-media.js'
 import { moderationRoutes } from './routes/moderation.js'
 import { safetyRoutes } from './routes/safety.js'
 import { userRoutes } from './routes/users.js'
@@ -27,6 +28,7 @@ import { REALTIME_PATH, RealtimeHub } from './services/realtime.js'
 import { AccessTokens } from './services/access-token.js'
 import { createEmailSender, type EmailSender } from './services/email.js'
 import { createMedia, type Media } from './services/media/index.js'
+import { localMediaConfig } from './services/media/local.js'
 import { JwksOidcVerifier, type OidcVerifier } from './services/oidc.js'
 import { Passwords } from './services/passwords.js'
 import { createScreening, type Screening } from './services/screening/index.js'
@@ -174,6 +176,8 @@ export async function buildApp(env: Env, deps: AppDeps = {}): Promise<FastifyIns
 
   await app.register(securityPlugin, { env, redis: 'redis' in redisStore ? redisStore.redis : undefined })
   await app.register(healthRoutes, { env, db, metrics, isDraining: () => draining })
+
+  if (env.MEDIA_PROVIDER === 'local') await app.register(localMediaRoutes, { ctx, cfg: localMediaConfig(env) })
 
   const router = new Router(app, ctx)
   authRoutes(router)

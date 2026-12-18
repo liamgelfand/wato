@@ -208,5 +208,28 @@ export async function makeUser(
   return { id: user.id, email: user.email, username: user.username, password, token, sessionId, headers: { authorization: `Bearer ${token}` } }
 }
 
+/** A minimal MP4 (ftyp + moov/mvhd) with the given duration: enough for the local media provider, not playable. */
+export function fakeMp4(seconds: number, padBytes = 0): Buffer {
+  const box = (type: string, body: Buffer) => {
+    const head = Buffer.alloc(8)
+    head.writeUInt32BE(8 + body.length, 0)
+    head.write(type, 4, 'latin1')
+    return Buffer.concat([head, body])
+  }
+  const mvhd = Buffer.alloc(100)
+  mvhd.writeUInt32BE(1000, 12) // timescale
+  mvhd.writeUInt32BE(Math.round(seconds * 1000), 16) // duration
+  return Buffer.concat([box('ftyp', Buffer.from('isomisomisom', 'latin1')), box('moov', box('mvhd', mvhd)), Buffer.alloc(padBytes, 7)])
+}
+
+/** multipart/form-data body with a single `file` part, like the mobile uploader sends. */
+export function multipartBody(file: Buffer, boundary = 'wato-test-boundary'): { payload: Buffer; contentType: string } {
+  const head = `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="clip.mp4"\r\nContent-Type: video/mp4\r\n\r\n`
+  return {
+    payload: Buffer.concat([Buffer.from(head), file, Buffer.from(`\r\n--${boundary}--\r\n`)]),
+    contentType: `multipart/form-data; boundary=${boundary}`,
+  }
+}
+
 /** A fresh client IP per call so per-IP rate limits do not couple unrelated tests. */
 export const randomIp = () => `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.${1 + Math.floor(Math.random() * 250)}`

@@ -15,7 +15,8 @@
     "test": "vitest run tests/unit",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "seed:campuses": "tsx src/scripts/seed-campuses.ts",
-    "seed:demo": "tsx src/scripts/seed-demo.ts"
+    "seed:demo": "tsx src/scripts/seed-demo.ts",
+    "seed:media": "tsx src/scripts/seed-media.ts"
   },
   "dependencies": {
     "@fastify/cors": "11.4.3",

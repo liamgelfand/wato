@@ -98,3 +98,6 @@ play-service-account*.json
 *.mobileprovision
 mobile/google-services.json
 mobile/GoogleService-Info.plist
+
+# local media provider files (MEDIA_PROVIDER=local); never commit video
+/apps/api/.local-media/
