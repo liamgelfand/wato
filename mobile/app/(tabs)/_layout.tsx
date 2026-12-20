@@ -12,7 +12,8 @@ export default function TabLayout() {
     <TopTabs
       tabBarPosition="bottom"
       tabBar={(props) => <TabBar {...props} />}
-      screenOptions={{ lazy: true, swipeEnabled: true }}
+      // Lazy-mount, then keep mounted (scroll position survives); neighbours preload so a swipe never reveals a blank mount.
+      screenOptions={{ lazy: true, lazyPreloadDistance: 1, swipeEnabled: true, animationEnabled: true }}
     >
       <TopTabs.Screen name="index" options={{ title: 'Feed' }} />
       <TopTabs.Screen name="explore" options={{ title: 'Dares' }} />

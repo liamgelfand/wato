@@ -10,6 +10,8 @@ function run(fn: () => Promise<void>) {
 export const haptic = {
   /** Any tappable. Quiet. */
   press: () => run(() => Haptics.selectionAsync()),
+  /** Light tap feedback for tab presses. */
+  light: () => run(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)),
   /** Selection changes (tab, chip, page snap). */
   select: () => run(() => Haptics.selectionAsync()),
   /** Reacting to a clip. */

@@ -12,7 +12,8 @@ import { Pressable } from '../../components/ui/pressable'
 import { Text } from '../../components/ui/text'
 import { usePaged, useReloadOnFocus } from '../../hooks/use-resource'
 import { api } from '../../lib/auth/runtime'
-import { radii, spacing, TAB_BAR_HEIGHT } from '../../theme/layout'
+import { TAB_BAR_CLEARANCE } from '../../lib/tab-bar-metrics'
+import { radii, spacing } from '../../theme/layout'
 
 /** The "Groups" tab: your groups, plus entry points to friends and invite codes. */
 export default function GroupsTab() {
@@ -73,7 +74,7 @@ export default function GroupsTab() {
           <Button label="Join with an invite" variant="ghost" onPress={() => router.push('/groups/join')} />
         </View>
       )}
-      <View style={{ height: TAB_BAR_HEIGHT }} />
+      <View style={{ height: TAB_BAR_CLEARANCE }} />
     </ScreenShell>
   )
 }

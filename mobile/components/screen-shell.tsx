@@ -4,6 +4,7 @@ import { router } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from '../theme/use-theme'
 import { spacing } from '../theme/layout'
+import { RefreshBar } from './ui/refresh-bar'
 import { IconButton } from './ui/icon-button'
 import { Text } from './ui/text'
 
@@ -18,12 +19,14 @@ type Props = {
   footer?: ReactNode
   refreshing?: boolean
   onRefresh?: () => void
+  /** Background refresh: thin overlay bar at the top, no layout change. */
+  busy?: boolean
   /** Plain View instead of ScrollView, for screens that own a FlatList. */
   fixed?: boolean
 }
 
 /** Safe-area, keyboard-aware screen with a left-aligned big title (no centered hero). */
-export function ScreenShell({ title, subtitle, back, right, children, footer, refreshing, onRefresh, fixed }: Props) {
+export function ScreenShell({ title, subtitle, back, right, children, footer, refreshing, onRefresh, busy, fixed }: Props) {
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
 
@@ -47,6 +50,11 @@ export function ScreenShell({ title, subtitle, back, right, children, footer, re
       style={[styles.root, { backgroundColor: colors.surface, paddingTop: insets.top }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
+      {busy !== undefined ? (
+        <View pointerEvents="none" style={[styles.busy, { top: insets.top }]}>
+          <RefreshBar active={busy} />
+        </View>
+      ) : null}
       {fixed ? (
         <View style={styles.flex}>
           {header}
@@ -73,6 +81,7 @@ export function ScreenShell({ title, subtitle, back, right, children, footer, re
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
+  busy: { position: 'absolute', left: 0, right: 0, height: 2, zIndex: 1 },
   content: { paddingHorizontal: spacing.lg },
   header: { gap: spacing.sm, paddingTop: spacing.sm, paddingHorizontal: 0 },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 44 },
