@@ -8,6 +8,7 @@ import { Button } from '../../components/ui/button'
 import { Chip } from '../../components/ui/chip'
 import { EmptyState } from '../../components/ui/empty-state'
 import { IconButton } from '../../components/ui/icon-button'
+import { SwipeRow } from '../../components/ui/swipe-row'
 import { Text } from '../../components/ui/text'
 import { TextField } from '../../components/ui/text-field'
 import { useToast } from '../../components/ui/toast'
@@ -17,7 +18,7 @@ import type { PublicUser } from '../../lib/api-v2/endpoints'
 import { api } from '../../lib/auth/runtime'
 import { confirm } from '../../lib/confirm'
 import { haptic } from '../../theme/haptics'
-import { spacing } from '../../theme/layout'
+import { radii, spacing } from '../../theme/layout'
 
 type Tab = 'friends' | 'requests' | 'find'
 
@@ -117,26 +118,37 @@ function Requests() {
   return (
     <View style={styles.list}>
       {incoming.items.length ? <Text variant="overline" tone="textMuted">Received</Text> : null}
-      {incoming.items.map((r) => (
-        <UserRow
-          key={r.id}
-          user={r.user}
-          actions={
-            <>
-              <Button label="Accept" onPress={() => act(incoming, r.id, () => api.friends.accept(r.id), `You and ${r.user.username} are friends`)} />
-              <IconButton icon="close" label={`Decline ${r.user.username}`} variant="filled" onPress={() => act(incoming, r.id, () => api.friends.decline(r.id), 'Request declined')} />
-            </>
-          }
-        />
-      ))}
+      {incoming.items.map((r) => {
+        const accept = () => act(incoming, r.id, () => api.friends.accept(r.id), `You and ${r.user.username} are friends`)
+        const decline = () => act(incoming, r.id, () => api.friends.decline(r.id), 'Request declined')
+        return (
+          <SwipeRow
+            key={r.id}
+            radius={radii.md}
+            start={{ label: 'Accept', icon: 'checkmark-circle-outline', onCommit: accept }}
+            end={{ label: 'Decline', icon: 'close-circle-outline', onCommit: decline }}
+          >
+            <UserRow
+              user={r.user}
+              actions={
+                <>
+                  <Button label="Accept" onPress={accept} />
+                  <IconButton icon="close" label={`Decline ${r.user.username}`} variant="filled" onPress={decline} />
+                </>
+              }
+            />
+          </SwipeRow>
+        )
+      })}
       {outgoing.items.length ? <Text variant="overline" tone="textMuted">Sent</Text> : null}
-      {outgoing.items.map((r) => (
-        <UserRow
-          key={r.id}
-          user={r.user}
-          actions={<Button label="Cancel" variant="secondary" onPress={() => act(outgoing, r.id, () => api.friends.cancel(r.id), 'Request cancelled')} />}
-        />
-      ))}
+      {outgoing.items.map((r) => {
+        const cancel = () => act(outgoing, r.id, () => api.friends.cancel(r.id), 'Request cancelled')
+        return (
+          <SwipeRow key={r.id} radius={radii.md} end={{ label: 'Cancel', icon: 'close-circle-outline', onCommit: cancel }}>
+            <UserRow user={r.user} actions={<Button label="Cancel" variant="secondary" onPress={cancel} />} />
+          </SwipeRow>
+        )
+      })}
     </View>
   )
 }

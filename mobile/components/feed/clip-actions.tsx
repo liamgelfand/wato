@@ -139,6 +139,7 @@ export function useClipActions({ myUserId, onRemoved, onUpdated }: Options) {
   if (mode?.kind === 'more' && a) {
     sheet = (
       <>
+        <Button label="Share" variant="secondary" icon="share-outline" fullWidth onPress={() => { close(); void share(a) }} />
         {own ? (
           <Button label="Delete clip" variant="secondary" icon="trash-outline" fullWidth onPress={() => remove(a)} />
         ) : (

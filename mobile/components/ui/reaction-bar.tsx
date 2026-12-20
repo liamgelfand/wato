@@ -7,6 +7,7 @@ import { pressScale, springs } from '../../theme/motion'
 import { Icon, type IconName } from './icon'
 import { Pressable } from './pressable'
 import { ReactionBurst } from './reaction-burst'
+import { AnimatedCount } from './animated-count'
 import { Text } from './text'
 
 export type ReactionKind = 'fire' | 'dead' | 'wow' | 'w'
@@ -95,13 +96,13 @@ function ReactionButton({
         </Animated.View>
         <ReactionBurst icon={def.icon} color={colors.accent} trigger={burst} />
       </View>
-      <Text
+      <AnimatedCount
+        value={count}
+        format={formatCount}
         variant="stat"
         style={[{ color: textColor }, tone === 'video' && styles.shadowText]}
         accessibilityElementsHidden
-      >
-        {formatCount(count)}
-      </Text>
+      />
     </Pressable>
   )
 }

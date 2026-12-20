@@ -7,11 +7,13 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated'
+import { scheduleOnRN } from 'react-native-worklets'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from '../../theme/use-theme'
 import { radii, spacing } from '../../theme/layout'
 import { springs, timing } from '../../theme/motion'
 import { haptic } from '../../theme/haptics'
+import { Pressable } from './pressable'
 import { Icon, type IconName } from './icon'
 import { Text } from './text'
 
@@ -21,6 +23,9 @@ type ToastOptions = {
   message: string
   tone?: ToastTone
   durationMs?: number
+  /** Inline action (e.g. Undo). Tapping it dismisses the toast. */
+  actionLabel?: string
+  onAction?: () => void
 }
 
 type ToastContextValue = { show: (options: ToastOptions) => void }
@@ -46,9 +51,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const progress = useSharedValue(0)
 
+  const clearToast = useCallback(() => setToast(null), [])
+
   const hide = useCallback(() => {
-    progress.value = withTiming(0, timing.exit)
-  }, [progress])
+    progress.value = withTiming(0, timing.exit, (done) => {
+      // Unmount once hidden so an invisible action button can't be tapped.
+      if (done) scheduleOnRN(clearToast)
+    })
+  }, [progress, clearToast])
 
   const show = useCallback(
     (options: ToastOptions) => {
@@ -78,7 +88,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <View pointerEvents="none" style={[styles.layer, { top: insets.top + spacing.sm }]}>
+      <View pointerEvents="box-none" style={[styles.layer, { top: insets.top + spacing.sm }]}>
         {toast ? (
           <Animated.View
             accessibilityLiveRegion="polite"
@@ -89,6 +99,21 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <Text variant="label" style={styles.message} numberOfLines={2}>
               {toast.message}
             </Text>
+            {toast.actionLabel ? (
+              <Pressable
+                accessibilityLabel={toast.actionLabel}
+                hitSlop={12}
+                onPress={() => {
+                  if (timer.current) clearTimeout(timer.current)
+                  hide()
+                  toast.onAction?.()
+                }}
+              >
+                <Text variant="label" style={{ color: colors.accentText }}>
+                  {toast.actionLabel}
+                </Text>
+              </Pressable>
+            ) : null}
           </Animated.View>
         ) : null}
       </View>
