@@ -12,6 +12,8 @@ export const springs = {
   press: { damping: 18, stiffness: 520, mass: 0.6 },
   snappy: { damping: 20, stiffness: 340, mass: 0.8 },
   bouncy: { damping: 12, stiffness: 300, mass: 0.7 },
+  /** Tab indicator / pill: quick, interruptible, no overshoot. */
+  indicator: { damping: 22, stiffness: 420, mass: 0.7 },
   sheet: { damping: 28, stiffness: 300, mass: 1 },
 } satisfies Record<string, WithSpringConfig>
 
@@ -25,5 +27,5 @@ export const pressScale = {
   button: 0.97,
   icon: 0.88,
   card: 0.985,
-  tab: 0.9,
+  tab: 0.92,
 } as const

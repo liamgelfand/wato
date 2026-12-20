@@ -17,7 +17,8 @@ import { auth } from '../../lib/auth/runtime'
 import { confirm } from '../../lib/confirm'
 import { useTheme } from '../../theme/use-theme'
 import { haptic } from '../../theme/haptics'
-import { radii, spacing, TAB_BAR_HEIGHT } from '../../theme/layout'
+import { TAB_BAR_CLEARANCE } from '../../lib/tab-bar-metrics'
+import { radii, spacing } from '../../theme/layout'
 
 function Row({ icon, label, detail, onPress }: { icon: IconName; label: string; detail?: string; onPress: () => void }) {
   const { colors } = useTheme()
@@ -95,7 +96,7 @@ export default function ProfileTab() {
       <Card radius={radii.md} style={styles.group}>
         <Row icon="log-out-outline" label="Log out" onPress={logOut} />
       </Card>
-      <View style={{ height: TAB_BAR_HEIGHT }} />
+      <View style={{ height: TAB_BAR_CLEARANCE }} />
     </ScreenShell>
   )
 }

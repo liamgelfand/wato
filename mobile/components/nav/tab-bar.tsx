@@ -5,12 +5,11 @@ import { router } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Icon, type IconName } from '../ui/icon'
 import { Pressable } from '../ui/pressable'
-import { Text } from '../ui/text'
 import { useTheme } from '../../theme/use-theme'
-import { MIN_TOUCH, TAB_BAR_HEIGHT, radii } from '../../theme/layout'
+import { TAB_BAR_GAP, TAB_BAR_HEIGHT } from '../../theme/layout'
 import { pressScale } from '../../theme/motion'
 import { haptic } from '../../theme/haptics'
-import { indicatorRanges } from '../../lib/tab-bar-metrics'
+import { indicatorRanges, pillWidth } from '../../lib/tab-bar-metrics'
 
 type TabDef = { name: string; label: string; icon: IconName; iconActive: IconName }
 
@@ -43,137 +42,110 @@ function TabItem({
       accessibilityRole="tab"
       accessibilityLabel={def.label}
       accessibilityState={{ selected: focused }}
-      hapticOnPress="select"
+      hapticOnPress="light"
       scaleTo={pressScale.tab}
       onPress={onPress}
       onLongPress={onLongPress}
       style={styles.item}
     >
       <Icon name={focused ? def.iconActive : def.icon} size={25} color={color} />
-      <Text variant="overline" allowFontScaling={false} style={[styles.label, { color: focused ? colors.text : colors.textMuted }]}>
-        {def.label}
-      </Text>
     </Pressable>
   )
 }
 
-const INDICATOR_WIDTH = 22
+const INDICATOR_WIDTH = 16
 
 export function TabBar({ state, emitter, navigateToTab, position }: MaterialTopTabBarProps) {
   const { colors, isDark } = useTheme()
   const insets = useSafeAreaInsets()
   const { width } = useWindowDimensions()
-  const { inputRange, outputRange } = indicatorRanges(state.routes.length, width, INDICATOR_WIDTH)
+  const barWidth = pillWidth(width)
+  const { inputRange, outputRange } = indicatorRanges(state.routes.length, barWidth, INDICATOR_WIDTH)
   // Follows the pager position, so it slides under the finger while swiping between tabs.
   const indicatorX = position.interpolate({ inputRange, outputRange, extrapolate: 'clamp' })
   const activeName = state.routes[state.index]?.name
 
   return (
     <View
-      style={[
-        styles.bar,
-        {
-          borderTopColor: colors.borderSubtle,
-          height: TAB_BAR_HEIGHT + insets.bottom,
-          paddingBottom: insets.bottom,
-        },
-      ]}
+      pointerEvents="box-none"
+      style={[styles.bar, { bottom: insets.bottom + TAB_BAR_GAP }]}
       accessibilityRole="tablist"
     >
-      {/* Blur is iOS-only: Android needs a BlurTargetView wrapping the screens, so it gets a semi-opaque surface. */}
-      {Platform.OS === 'ios' ? (
-        <>
-          <BlurView
-            pointerEvents="none"
-            intensity={60}
-            tint={isDark ? 'dark' : 'light'}
-            style={StyleSheet.absoluteFill}
-          />
-          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.glassTint }]} />
-        </>
-      ) : (
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.surface, opacity: 0.94 }]} />
-      )}
-      <RNAnimated.View
-        pointerEvents="none"
-        style={[styles.indicator, { backgroundColor: colors.accent, transform: [{ translateX: indicatorX }] }]}
-      />
-      {TABS.map((def) => {
-        if (def === 'capture') {
+      <View style={[styles.pill, { width: barWidth, borderColor: colors.borderSubtle }]}>
+        {/* Blur is iOS-only: Android needs a BlurTargetView wrapping the screens, so it gets a semi-opaque surface. */}
+        {Platform.OS === 'ios' ? (
+          <>
+            <BlurView
+              pointerEvents="none"
+              intensity={60}
+              tint={isDark ? 'dark' : 'light'}
+              style={StyleSheet.absoluteFill}
+            />
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.glassTint }]} />
+          </>
+        ) : (
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.surface, opacity: 0.94 }]} />
+        )}
+        <RNAnimated.View
+          pointerEvents="none"
+          style={[styles.indicator, { backgroundColor: colors.accent, transform: [{ translateX: indicatorX }] }]}
+        />
+        {TABS.map((def) => {
+          if (def === 'capture') {
+            return (
+              <View key="capture" style={styles.item}>
+                <Pressable
+                  accessibilityLabel="Record a clip"
+                  hapticOnPress="record"
+                  scaleTo={pressScale.tab}
+                  onPress={() => router.push('/capture')}
+                  style={[styles.capture, { backgroundColor: colors.accent }]}
+                >
+                  <View style={[styles.captureRing, { borderColor: colors.onAccent }]}>
+                    <View style={[styles.captureDot, { backgroundColor: colors.onAccent }]} />
+                  </View>
+                </Pressable>
+              </View>
+            )
+          }
+          const focused = activeName === def.name
+          const route = state.routes.find((r) => r.name === def.name)
           return (
-            <View key="capture" style={styles.item}>
-              <Pressable
-                accessibilityLabel="Record a clip"
-                hapticOnPress="record"
-                scaleTo={0.92}
-                onPress={() => router.push('/capture')}
-                style={[styles.capture, { backgroundColor: colors.accent }]}
-              >
-                <View style={[styles.captureRing, { borderColor: colors.onAccent }]}>
-                  <View style={[styles.captureDot, { backgroundColor: colors.onAccent }]} />
-                </View>
-              </Pressable>
-            </View>
+            <TabItem
+              key={def.name}
+              def={def}
+              focused={focused}
+              onPress={() => {
+                if (!route) return
+                const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true })
+                if (!focused && !event.defaultPrevented) navigateToTab(route.key)
+              }}
+              // Hidden entry to the design gallery (dev builds only).
+              onLongPress={__DEV__ && def.name === 'profile' ? () => {
+                haptic.warn()
+                router.push('/gallery')
+              } : undefined}
+            />
           )
-        }
-        const focused = activeName === def.name
-        const route = state.routes.find((r) => r.name === def.name)
-        return (
-          <TabItem
-            key={def.name}
-            def={def}
-            focused={focused}
-            onPress={() => {
-              if (!route) return
-              const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true })
-              if (!focused && !event.defaultPrevented) navigateToTab(route.key)
-            }}
-            // Hidden entry to the design gallery (dev builds only).
-            onLongPress={__DEV__ && def.name === 'profile' ? () => {
-              haptic.warn()
-              router.push('/gallery')
-            } : undefined}
-          />
-        )
-      })}
+        })}
+      </View>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  bar: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
+  bar: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  pill: {
+    height: TAB_BAR_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderRadius: TAB_BAR_HEIGHT / 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
   },
-  indicator: { position: 'absolute', top: 0, left: 0, width: INDICATOR_WIDTH, height: 3, borderBottomLeftRadius: 3, borderBottomRightRadius: 3 },
-  item: {
-    flex: 1,
-    height: TAB_BAR_HEIGHT,
-    minWidth: MIN_TOUCH,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 3,
-  },
-  label: { fontSize: 10, lineHeight: 12, letterSpacing: 0.6 },
-  capture: {
-    width: 56,
-    height: 40,
-    borderRadius: radii.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  captureRing: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 2.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  captureDot: { width: 10, height: 10, borderRadius: 5 },
+  indicator: { position: 'absolute', bottom: 3, left: 0, width: INDICATOR_WIDTH, height: 3, borderRadius: 1.5 },
+  item: { flex: 1, height: TAB_BAR_HEIGHT, alignItems: 'center', justifyContent: 'center' },
+  capture: { width: 44, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  captureRing: { width: 20, height: 20, borderRadius: 10, borderWidth: 2.5, alignItems: 'center', justifyContent: 'center' },
+  captureDot: { width: 8, height: 8, borderRadius: 4 },
 })

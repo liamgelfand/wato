@@ -1,5 +1,5 @@
 import { StyleSheet, View } from 'react-native'
-import Animated, { useAnimatedStyle, useReducedMotion, withSpring, withTiming } from 'react-native-reanimated'
+import Animated, { FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useReducedMotion, withSpring, withTiming } from 'react-native-reanimated'
 import { useUploadJobs } from '../../hooks/use-upload-jobs'
 import { uploadQueue } from '../../lib/dares/upload-platform'
 import type { UploadJob } from '../../lib/dares/upload-queue'
@@ -46,7 +46,13 @@ export function UploadStatus() {
   const jobs = useUploadJobs().filter((j) => j.phase !== 'done')
   if (!jobs.length) return null
   return (
-    <View style={styles.wrap} accessibilityLiveRegion="polite">
+    <Animated.View
+      entering={FadeIn.duration(160)}
+      exiting={FadeOut.duration(120)}
+      layout={LinearTransition.springify().damping(22).stiffness(300)}
+      style={styles.wrap}
+      accessibilityLiveRegion="polite"
+    >
       {jobs.map((j) => (
         <View key={j.id} style={[styles.card, { backgroundColor: colors.surfaceRaised, borderColor: colors.borderCard }]}>
           <Text variant="label" numberOfLines={1}>
@@ -62,7 +68,7 @@ export function UploadStatus() {
           )}
         </View>
       ))}
-    </View>
+    </Animated.View>
   )
 }
 

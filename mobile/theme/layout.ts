@@ -22,4 +22,11 @@ export const MIN_TOUCH = 44
 
 export const hitSlop = { top: 8, bottom: 8, left: 8, right: 8 } as const
 
-export const TAB_BAR_HEIGHT = 60
+/** Floating pill: icons only, Instagram/TikTok-sized. */
+export const TAB_BAR_HEIGHT = 48
+/** Gap between the pill and the home indicator / screen bottom. */
+export const TAB_BAR_GAP = 8
+/** Minimum inset from the left/right screen edges. */
+export const TAB_BAR_MARGIN = 40
+/** The pill never grows past this on wide screens. */
+export const TAB_BAR_MAX_WIDTH = 320

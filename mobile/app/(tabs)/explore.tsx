@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { router } from 'expo-router'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { DareRow } from '../../components/dares/dare-row'
 import { UploadStatus } from '../../components/dares/upload-status'
 import { ScreenShell } from '../../components/screen-shell'
-import { ErrorState, RowSkeletons } from '../../components/state-views'
+import { DareSkeletons, ErrorState } from '../../components/state-views'
 import { Button } from '../../components/ui/button'
 import { Chip } from '../../components/ui/chip'
 import { EmptyState } from '../../components/ui/empty-state'
@@ -15,14 +14,14 @@ import { describeError } from '../../lib/api-v2/errors'
 import type { Dare } from '../../lib/api-v2/endpoints'
 import { api } from '../../lib/auth/runtime'
 import { confirm } from '../../lib/confirm'
+import { TAB_BAR_CLEARANCE } from '../../lib/tab-bar-metrics'
 import { haptic } from '../../theme/haptics'
-import { TAB_BAR_HEIGHT, spacing } from '../../theme/layout'
+import { spacing } from '../../theme/layout'
 
 type Role = 'received' | 'sent'
 
 export default function DaresTab() {
   const toast = useToast()
-  const insets = useSafeAreaInsets()
   const [role, setRole] = useState<Role>('received')
   const [busyId, setBusyId] = useState<string | null>(null)
   const list = usePaged((cursor) => api.dares.list(role, cursor), [role])
@@ -96,7 +95,7 @@ export default function DaresTab() {
     <ScreenShell
       title="Dares"
       right={<Button label="New dare" icon="add" onPress={() => router.push('/dare/new')} />}
-      refreshing={list.loading && !!list.items.length}
+      busy={list.loading && !!list.items.length}
       onRefresh={list.reload}
     >
       <View style={styles.tabs}>
@@ -105,7 +104,7 @@ export default function DaresTab() {
       </View>
       <UploadStatus />
       {list.loading && !list.items.length ? (
-        <RowSkeletons />
+        <DareSkeletons />
       ) : list.error && !list.items.length ? (
         <ErrorState error={list.error} onRetry={list.reload} />
       ) : !list.items.length ? (
@@ -129,7 +128,7 @@ export default function DaresTab() {
           ) : null}
         </>
       )}
-      <View style={{ height: TAB_BAR_HEIGHT + insets.bottom }} />
+      <View style={{ height: TAB_BAR_CLEARANCE }} />
     </ScreenShell>
   )
 }
