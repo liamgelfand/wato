@@ -76,7 +76,7 @@ export default function FeedScreen() {
     if (first?.index != null && first.index !== lastIndex.current) {
       lastIndex.current = first.index
       setActiveIndex(first.index)
-      haptic.select()
+      haptic.tick()
       if (shouldLoadMore(stateRef.current, first.index)) void controller.loadMore()
     }
   }).current

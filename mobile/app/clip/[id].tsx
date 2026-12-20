@@ -1,5 +1,8 @@
 import { useState } from 'react'
 import { StyleSheet, View, useWindowDimensions } from 'react-native'
+import { Gesture, GestureDetector } from 'react-native-gesture-handler'
+import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
+import { scheduleOnRN } from 'react-native-worklets'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useCurrentUser } from '../../components/auth/auth-provider'
@@ -17,6 +20,11 @@ import { feedAudio, useFeedMuted } from '../../lib/dares/feed-audio'
 import { isApiError } from '../../lib/api-v2/errors'
 import { api } from '../../lib/auth/runtime'
 import { useTheme } from '../../theme/use-theme'
+import { haptic } from '../../theme/haptics'
+import { springs } from '../../theme/motion'
+
+const CLOSE_DISTANCE = 120
+const CLOSE_VELOCITY = 900
 
 export default function ClipDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
@@ -27,6 +35,30 @@ export default function ClipDetailScreen() {
   const me = useCurrentUser()
   const muted = useFeedMuted()
   const [commentsOpen, setCommentsOpen] = useState(false)
+  const dragY = useSharedValue(0)
+  const close = () => {
+    haptic.select()
+    router.back()
+  }
+  // Swipe down to close; the screen follows the finger.
+  const swipeDown = Gesture.Pan()
+    .activeOffsetY([-1000, 16])
+    .failOffsetX([-24, 24])
+    .onUpdate((e) => {
+      dragY.value = Math.max(0, e.translationY)
+    })
+    .onEnd((e) => {
+      if (e.translationY > CLOSE_DISTANCE || e.velocityY > CLOSE_VELOCITY) {
+        dragY.value = withTiming(height, { duration: 180 })
+        scheduleOnRN(close)
+      } else {
+        dragY.value = withSpring(0, springs.snappy)
+      }
+    })
+  const dragStyle = useAnimatedStyle(() => ({
+    flex: 1,
+    transform: [{ translateY: dragY.value }, { scale: interpolate(dragY.value, [0, height], [1, 0.85], 'clamp') }],
+  }))
   const clip = useResource(() => api.attempts.get(String(id)), [id])
   const { handlers, sheets } = useClipActions({
     myUserId: me.id,
@@ -69,6 +101,8 @@ export default function ClipDetailScreen() {
   const isGiver = a.dare.giver.id === me.id
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
+      <GestureDetector gesture={swipeDown}>
+        <Animated.View style={dragStyle}>
       <ClipCard
         attempt={a}
         height={height}
@@ -76,7 +110,7 @@ export default function ClipDetailScreen() {
         near
         muted={muted}
         onToggleMute={feedAudio.toggle}
-        onClose={() => router.back()}
+        onClose={close}
         onShare={handlers.onShare}
         onMore={handlers.onMore}
         onConfirm={isGiver ? handlers.onConfirm : undefined}
@@ -84,6 +118,8 @@ export default function ClipDetailScreen() {
         topInset={insets.top}
         bottomInset={insets.bottom}
       />
+        </Animated.View>
+      </GestureDetector>
       <View style={[styles.social, { bottom: insets.bottom + 72, backgroundColor: colors.surface }]}>
         <ClipReactions attemptId={a.id} />
         <IconButton icon="chatbubble-outline" label="Comments" onPress={() => setCommentsOpen(true)} />

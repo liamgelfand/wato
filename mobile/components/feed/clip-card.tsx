@@ -1,21 +1,49 @@
-import { memo, useEffect, useState } from 'react'
-import { Image, StyleSheet, View } from 'react-native'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { Image, StyleSheet, View, useWindowDimensions } from 'react-native'
+import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { LinearGradient } from 'expo-linear-gradient'
 import { VideoView, useVideoPlayer } from 'expo-video'
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
+import Animated, {
+  Easing,
+  interpolate,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSequence,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated'
+import { scheduleOnRN } from 'react-native-worklets'
 import type { Attempt } from '../../lib/api-v2/endpoints'
 import { Avatar } from '../ui/avatar'
 import { Button } from '../ui/button'
-import { Icon } from '../ui/icon'
+import { Icon, type IconName } from '../ui/icon'
 import { IconButton } from '../ui/icon-button'
 import { Pressable } from '../ui/pressable'
+import { ReactionBurst } from '../ui/reaction-burst'
 import { Text } from '../ui/text'
 import { formatCount } from '../ui/reaction-bar'
-import { useCommentCount } from '../social/clip-social'
+import { useCommentCount, useLikeClip } from '../social/clip-social'
+import {
+  holdEnd,
+  holdStart,
+  initialGestureState,
+  isPlaying,
+  progressFraction,
+  setPaused,
+  tap,
+  type ClipGestureState,
+  type GestureResult,
+} from '../../lib/dares/clip-gestures'
 import { useTheme } from '../../theme/use-theme'
 import { MIN_TOUCH, radii, spacing } from '../../theme/layout'
-import { duration, springs } from '../../theme/motion'
 import { haptic } from '../../theme/haptics'
+
+const GLYPH_MS = 600
+const MUTE_VISIBLE_MS = 2000
+const HOLD_MS = 250
+/** Right-edge strip (fraction of width) where a tap also reveals the mute button. */
+const RAIL_ZONE = 0.8
 
 export type ClipCardProps = {
   attempt: Attempt
@@ -40,10 +68,25 @@ export type ClipCardProps = {
   topInset?: number
 }
 
-function ClipVideo({ uri, play, muted, onReady }: { uri: string; play: boolean; muted: boolean; onReady: () => void }) {
+function ClipVideo({
+  uri,
+  play,
+  active,
+  muted,
+  progress,
+  onReady,
+}: {
+  uri: string
+  play: boolean
+  active: boolean
+  muted: boolean
+  progress: SharedValue<number>
+  onReady: () => void
+}) {
   const player = useVideoPlayer(uri, (p) => {
     p.loop = true
     p.muted = muted
+    p.timeUpdateEventInterval = 0.1
   })
 
   useEffect(() => {
@@ -55,6 +98,20 @@ function ClipVideo({ uri, play, muted, onReady }: { uri: string; play: boolean; 
     else player.pause()
   }, [player, play])
 
+  // Leaving the page resets the clip so it starts from the top next time.
+  useEffect(() => {
+    if (active) return
+    player.currentTime = 0
+    progress.value = 0
+  }, [player, active, progress])
+
+  useEffect(() => {
+    const sub = player.addListener('timeUpdate', ({ currentTime }) => {
+      progress.value = withTiming(progressFraction(currentTime, player.duration), { duration: 120, easing: Easing.linear })
+    })
+    return () => sub.remove()
+  }, [player, progress])
+
   return (
     <VideoView
       player={player}
@@ -64,6 +121,27 @@ function ClipVideo({ uri, play, muted, onReady }: { uri: string; play: boolean; 
       allowsPictureInPicture={false}
       onFirstFrameRender={onReady}
     />
+  )
+}
+
+type Heart = { id: number; x: number; y: number }
+
+function HeartPop({ x, y, color }: { x: number; y: number; color: string }) {
+  const t = useSharedValue(0)
+  useEffect(() => {
+    t.value = withTiming(1, { duration: 800, easing: Easing.out(Easing.cubic) })
+  }, [t])
+  const style = useAnimatedStyle(() => ({
+    opacity: t.value < 0.6 ? 1 : 1 - (t.value - 0.6) / 0.4,
+    transform: [{ scale: interpolate(t.value, [0, 0.2, 1], [0.4, 1.15, 1]) }],
+  }))
+  return (
+    <View pointerEvents="none" style={[styles.heartAnchor, { left: x, top: y }]}>
+      <Animated.View style={[styles.heart, style]}>
+        <Icon name="heart" size={84} color={color} />
+      </Animated.View>
+      <ReactionBurst icon="heart" color={color} trigger={1} count={6} size={22} />
+    </View>
   )
 }
 
@@ -97,61 +175,174 @@ function ClipCardBase({
   topInset = 0,
 }: ClipCardProps) {
   const { colors } = useTheme()
-  const reduced = useReducedMotion()
+  const { width } = useWindowDimensions()
   const [ready, setReady] = useState(false)
+  const [g, setG] = useState<ClipGestureState>(initialGestureState)
+  const gRef = useRef(g)
+  const [glyph, setGlyph] = useState<IconName>('pause')
+  const [hearts, setHearts] = useState<Heart[]>([])
+  const [revealed, setRevealed] = useState(false)
+  const revealTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const heartId = useRef(0)
   const flash = useSharedValue(0)
+  const muteOpacity = useSharedValue(0)
+  const progress = useSharedValue(0)
+  const like = useLikeClip(attempt.id)
   const playback = attempt.clip.playback
   const name = attempt.user.displayName || attempt.user.username
   const giverName = attempt.dare.giver.displayName || attempt.dare.giver.username
   const poster = playback?.posterUrl ?? playback?.thumbnailUrl ?? null
+  const muteVisible = g.paused || revealed
 
-  const toggle = () => {
+  const flashGlyph = useCallback(
+    (icon: IconName) => {
+      setGlyph(icon)
+      flash.value = 0
+      flash.value = withSequence(withTiming(1, { duration: 90 }), withTiming(0, { duration: GLYPH_MS - 90 }))
+    },
+    [flash],
+  )
+
+  const reveal = useCallback(() => {
+    setRevealed(true)
+    if (revealTimer.current) clearTimeout(revealTimer.current)
+    revealTimer.current = setTimeout(() => setRevealed(false), MUTE_VISIBLE_MS)
+  }, [])
+
+  const apply = useCallback(
+    (r: GestureResult) => {
+      gRef.current = r.state
+      setG(r.state)
+      if (r.effects.flash) {
+        haptic.press()
+        flashGlyph(r.effects.flash === 'pause' ? 'pause' : 'play')
+      }
+      if (r.effects.like) {
+        const { x, y } = r.effects.like
+        haptic.react()
+        const id = ++heartId.current
+        setHearts((h) => [...h, { id, x, y }])
+        setTimeout(() => setHearts((h) => h.filter((i) => i.id !== id)), 900)
+        void like()
+      }
+    },
+    [flashGlyph, like],
+  )
+
+  const onTap = useCallback(
+    (x: number, y: number) => {
+      if (x > width * RAIL_ZONE) reveal()
+      apply(tap(gRef.current, Date.now(), x, y))
+    },
+    [apply, reveal, width],
+  )
+  const onHoldStart = useCallback(() => apply(holdStart(gRef.current)), [apply])
+  const onHoldEnd = useCallback(() => {
+    if (gRef.current.holding) apply(holdEnd(gRef.current))
+  }, [apply])
+
+  // Swiping away resets the clip: it starts unpaused next time.
+  useEffect(() => {
+    if (active) return
+    gRef.current = initialGestureState
+    setG(initialGestureState)
+    setRevealed(false)
+  }, [active])
+
+  useEffect(() => {
+    muteOpacity.value = withTiming(muteVisible ? 1 : 0, { duration: 180 })
+  }, [muteVisible, muteOpacity])
+
+  useEffect(
+    () => () => {
+      if (revealTimer.current) clearTimeout(revealTimer.current)
+    },
+    [],
+  )
+
+  const toggleMute = () => {
     haptic.press()
-    flash.value = reduced
-      ? withTiming(1, { duration: 0 }, () => {
-          flash.value = withTiming(0, { duration: 600 })
-        })
-      : withSpring(1, springs.bouncy, () => {
-          flash.value = withTiming(0, { duration: duration.slow })
-        })
+    reveal()
+    flashGlyph(muted ? 'volume-high' : 'volume-mute')
     onToggleMute()
   }
+
+  const tapGesture = Gesture.Tap()
+    .maxDuration(HOLD_MS)
+    .onEnd((e, ok) => {
+      if (ok) scheduleOnRN(onTap, e.x, e.y)
+    })
+  const holdGesture = Gesture.LongPress()
+    .minDuration(HOLD_MS)
+    .maxDistance(24)
+    .onStart(() => {
+      scheduleOnRN(onHoldStart)
+    })
+    .onFinalize(() => {
+      scheduleOnRN(onHoldEnd)
+    })
+  const gesture = Gesture.Race(holdGesture, tapGesture)
 
   const flashStyle = useAnimatedStyle(() => ({
     opacity: flash.value,
     transform: [{ scale: 0.8 + 0.2 * flash.value }],
   }))
+  const muteStyle = useAnimatedStyle(() => ({ opacity: muteOpacity.value }))
+  const progressStyle = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }))
 
   return (
     <View style={{ height, backgroundColor: colors.surfaceSunken }}>
       {/* Blurred poster holds the frame until the first video frame renders. */}
       {poster && !ready ? <Image source={{ uri: poster }} blurRadius={24} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
-      {near && playback ? <ClipVideo uri={playback.hlsUrl} play={active} muted={muted} onReady={() => setReady(true)} /> : null}
+      {near && playback ? (
+        <ClipVideo
+          uri={playback.hlsUrl}
+          play={active && isPlaying(g)}
+          active={active}
+          muted={muted}
+          progress={progress}
+          onReady={() => setReady(true)}
+        />
+      ) : null}
 
-      <Pressable
-        accessibilityLabel={`${name}: ${attempt.dare.title}`}
-        accessibilityHint={muted ? 'Tap to unmute' : 'Tap to mute'}
-        hapticOnPress={false}
-        scaleTo={1}
-        onPress={toggle}
-        style={StyleSheet.absoluteFill}
-      />
+      <GestureDetector gesture={gesture}>
+        <View
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel={`${name}: ${attempt.dare.title}`}
+          accessibilityHint={g.paused ? 'Paused. Activate to play' : 'Activate to pause'}
+          accessibilityActions={[
+            { name: 'activate', label: g.paused ? 'Play' : 'Pause' },
+            { name: 'like', label: 'Like' },
+            { name: 'mute', label: muted ? 'Unmute' : 'Mute' },
+          ]}
+          onAccessibilityAction={(e) => {
+            const action = e.nativeEvent.actionName
+            if (action === 'activate') apply(setPaused(gRef.current, !gRef.current.paused))
+            else if (action === 'like') apply({ state: gRef.current, effects: { like: { x: width / 2, y: height / 2 } } })
+            else if (action === 'mute') toggleMute()
+          }}
+          style={StyleSheet.absoluteFill}
+        />
+      </GestureDetector>
 
       <View pointerEvents="none" style={styles.center}>
         <Animated.View style={flashStyle}>
           <View style={styles.disc}>
-            <Icon name={muted ? 'volume-mute' : 'volume-high'} size={34} color={colors.onVideo} />
+            <Icon name={glyph} size={34} color={colors.onVideo} />
           </View>
         </Animated.View>
       </View>
+
+      {hearts.map((h) => (
+        <HeartPop key={h.id} x={h.x} y={h.y} color={colors.onVideo} />
+      ))}
 
       <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.55)', 'rgba(0,0,0,0)']} style={[styles.topScrim, { height: topInset + 96 }]} />
       <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.78)']} style={[styles.bottomScrim, { height: bottomInset + 300 }]} />
 
       <View style={[styles.top, { paddingTop: topInset + spacing.sm }]} pointerEvents="box-none">
         {onClose ? <IconButton variant="video" icon="close" label="Close" onPress={onClose} /> : null}
-        <View style={styles.spacer} />
-        <IconButton variant="video" icon={muted ? 'volume-mute' : 'volume-high'} label={muted ? 'Unmute' : 'Mute'} onPress={onToggleMute} />
       </View>
 
       <View style={[styles.bottom, { paddingBottom: bottomInset + spacing.md }]} pointerEvents="box-none">
@@ -186,6 +377,14 @@ function ClipCardBase({
         </View>
 
         <View style={styles.rail}>
+          <Animated.View
+            style={muteStyle}
+            pointerEvents={muteVisible ? 'auto' : 'none'}
+            accessibilityElementsHidden={!muteVisible}
+            importantForAccessibility={muteVisible ? 'auto' : 'no-hide-descendants'}
+          >
+            <IconButton variant="video" icon={muted ? 'volume-mute' : 'volume-high'} label={muted ? 'Unmute' : 'Mute'} onPress={toggleMute} />
+          </Animated.View>
           {onComments ? <CommentButton attempt={attempt} onPress={() => onComments(attempt)} color={colors.onVideo} /> : null}
           <Pressable accessibilityLabel="Share clip" style={styles.railButton} onPress={() => onShare?.(attempt)}>
             <Icon name="arrow-redo-outline" size={26} color={colors.onVideo} />
@@ -197,6 +396,10 @@ function ClipCardBase({
             <Icon name="ellipsis-horizontal" size={26} color={colors.onVideo} />
           </Pressable>
         </View>
+      </View>
+
+      <View pointerEvents="none" style={[styles.progressTrack, { bottom: bottomInset }]}>
+        <Animated.View style={[styles.progressFill, { backgroundColor: colors.onVideo }, progressStyle]} />
       </View>
     </View>
   )
@@ -210,7 +413,10 @@ const styles = StyleSheet.create({
   topScrim: { position: 'absolute', top: 0, left: 0, right: 0 },
   bottomScrim: { position: 'absolute', bottom: 0, left: 0, right: 0 },
   top: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  spacer: { flex: 1 },
+  progressTrack: { position: 'absolute', left: 0, right: 0, height: 2, backgroundColor: 'rgba(255,255,255,0.25)' },
+  progressFill: { height: 2 },
+  heartAnchor: { position: 'absolute', width: 0, height: 0, alignItems: 'center', justifyContent: 'center' },
+  heart: { position: 'absolute', width: 96, height: 96, alignItems: 'center', justifyContent: 'center' },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingLeft: spacing.md, paddingRight: spacing.sm, flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm },
   meta: { flex: 1, gap: spacing.sm },
   pending: { alignSelf: 'flex-start', paddingHorizontal: spacing.sm + 2, minHeight: 28, paddingVertical: spacing.xs, justifyContent: 'center', borderRadius: radii.md, backgroundColor: 'rgba(0,0,0,0.45)' },
