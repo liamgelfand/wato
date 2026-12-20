@@ -374,7 +374,7 @@ without Cloudflare. It is rejected in production, like `fake`.
 # apps/api/.env
 MEDIA_PROVIDER=local
 PUBLIC_BASE_URL=http://<PC LAN IP>:4000   # NOT localhost: Expo Go on a phone must reach these URLs
-npm run seed:media -w @wato/api           # downloads ~10 stock clips and posters (needs internet, no ffmpeg)
+npm run seed:media -w @wato/api           # downloads 9 stock clips and posters, and adds sound if ffmpeg is installed (needs internet)
 npm run seed:demo -w @wato/api            # clips now use the real files and their real durations
 ```
 
@@ -389,8 +389,11 @@ npm run seed:demo -w @wato/api            # clips now use the real files and the
   `applyVideoEvent` the Stream webhook uses marks the clip `READY` (duration read from the MP4; longer than `CLIP_MAX_SECONDS` is
   `REJECTED`). Posters use a signed `PUT /local-media/objects/<key>`.
 - `npm run seed:media` reads `apps/api/src/scripts/media-manifest.json` (source page, download URL, author, license and a
-  `good`/`loose` match rating per clip). The clips are Mixkit stock under the Mixkit Video Free License. Reruns skip files that
-  already exist. The clips were chosen first and the seeded dares in `demo-data.ts` describe what each clip shows; a clip that
+  `good`/`loose` match rating per clip, plus an `audio` entry with its own license). The clips are Mixkit stock under the Mixkit Video
+  Free License; the sound is Mixkit music or sound effects under their free licenses (no attribution needed). Mixkit videos have no
+  audio track, so with ffmpeg available (`FFMPEG_PATH`, `PATH`, or the WinGet install) the script muxes the audio in as AAC with
+  faststart, falls back to a synthesized bed if an audio download fails, and prints each clip's mean volume (volumedetect). Without
+  ffmpeg it says so and the clips stay silent. Reruns skip files that already exist and have audio. The clips were chosen first and the seeded dares in `demo-data.ts` describe what each clip shows; a clip that
   does not fit its dare gets dropped from the manifest instead of kept as a bad match.
 - Run `seed:demo` after `seed:media` so clip durations match the files. Without files, `seed:demo` behaves as before and the
   clips 404.

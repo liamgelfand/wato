@@ -78,49 +78,49 @@ type DareSpec = {
 }
 
 /**
- * Written around the stock clips in media-manifest.json: each dare with a clip describes what that clip shows.
- * The dares without clips (pending, accepted, declined, expired) are free to be anything funny.
+ * Written around the stock clips in media-manifest.json: each dare with a clip describes only what that clip shows.
+ * The dares without clips (pending, accepted, declined, expired) are free to be anything funny. Dares with no target
+ * and no group are open trend challenges that anyone can try.
  */
 export const DARES: DareSpec[] = [
-  { key: 'pending', giver: 'avery', target: 'blake', state: 'pending', custom: { title: 'Dining hall opera', description: 'Order your next meal in full opera voice. The server gets a bow.', category: 'FUNNY' } },
+  { key: 'pending', giver: 'avery', target: 'blake', state: 'pending', custom: { title: 'Post-exam victory lap', description: 'Do a full victory lap around the quad after your last exam. Arms up, no explanations.', category: 'FUNNY' } },
   { key: 'accepted', giver: 'blake', target: 'casey', state: 'accepted', custom: { title: 'Wall sit weather report', description: 'Hold a wall sit while giving a dramatic weather report. Sunny with a chance of shaking legs.', category: 'FITNESS' } },
-  { key: 'declined', giver: 'casey', target: 'dana', state: 'declined', custom: { title: 'Cereal sommelier', description: 'Mix three dining hall cereals and describe the flavor notes with a straight face.', category: 'FOOD' } },
-  {
-    key: 'completed', giver: 'dana', target: 'avery', state: 'attempted', attempts: [{ u: 'avery', kind: 'confirmed' }],
-    custom: { title: 'Buzzer beater', description: 'Sink one shot on the court, then celebrate like it just won the championship.', category: 'SKILL' },
-  },
+  { key: 'declined', giver: 'casey', target: 'dana', state: 'declined', custom: { title: 'Dessert for the table', description: 'Order the whole table dessert and rate every bite like a Michelin critic.', category: 'FOOD' } },
   { key: 'expired', giver: 'eli', target: 'finn', state: 'expired', custom: { title: 'Whiteboard portrait', description: 'Draw our RA on the common room whiteboard in 20 seconds. Flattering is optional.', category: 'CREATIVE' } },
   {
-    key: 'awaiting', giver: 'finn', target: 'eli', state: 'attempted', attempts: [{ u: 'eli', kind: 'awaiting' }],
-    custom: { title: 'Trash can three-pointer', description: 'Crumple up a page of notes and sink it in the trash can from across the room. Call your shot first.', category: 'SKILL' },
+    key: 'hoop', giver: 'dana', target: 'avery', state: 'attempted', attempts: [{ u: 'avery', kind: 'awaiting' }],
+    custom: { title: 'Call your shot', description: 'Announce the shot like it is game seven, then sink it. Nothing but net or it does not count.', category: 'SKILL' },
   },
   {
     key: 'friends-1', giver: 'ivy', target: 'jonah', state: 'attempted', attempts: [{ u: 'jonah', kind: 'confirmed' }],
-    custom: { title: 'Keepie-uppie commentary', description: 'Keep a ball in the air with your feet and narrate it like a sports announcer. Drops count as plot twists.', category: 'SKILL' },
+    custom: { title: 'Parking garage juggling', description: 'Keep a soccer ball off the ground in the parking garage. Every touch has to look effortless.', category: 'SKILL' },
   },
   {
     key: 'friends-2', giver: 'kira', target: 'avery', state: 'attempted', attempts: [{ u: 'avery', kind: 'confirmed' }],
-    custom: { title: 'Hairbrush karaoke', description: 'Sing the chorus of your guilty-pleasure song into a hairbrush like the stadium is sold out.', category: 'CREATIVE' },
+    custom: { title: 'Guilty-pleasure power ballad', description: 'Sing the chorus of your guilty-pleasure song into a mic like the stadium is sold out. Commit to the face.', category: 'CREATIVE' },
   },
   { key: 'friends-3', giver: 'gia', target: 'hugo', state: 'accepted', custom: { title: 'Instant ramen, five stars', description: 'Upgrade instant ramen with whatever the dorm kitchenette has. Plate it like a fancy restaurant.', category: 'FOOD' } },
   {
     key: 'towers-hallway', giver: 'avery', group: 'demo-towers-3rd-floor', state: 'attempted',
     attempts: [{ u: 'blake', kind: 'confirmed' }, { u: 'casey', kind: 'confirmed' }, { u: 'dana', kind: 'disputed' }],
-    custom: { title: 'Victory dance', description: 'Hit the dance floor like you just aced the exam you did not study for. Bring friends, bring moves.', category: 'FUNNY' },
+    custom: { title: 'Parking lot dance break', description: 'Take over a parking lot or an empty court after dark and hit a full dance break. Most committed move wins the group chat.', category: 'FUNNY' },
   },
   {
     key: 'frisbee-handshake', giver: 'finn', group: 'demo-frisbee-club', state: 'attempted', attempts: [{ u: 'eli', kind: 'confirmed' }, { u: 'jonah', kind: 'processing' }],
-    custom: { title: 'Team huddle cheer', description: 'Get your friends in a circle, stack hands, and invent a team cheer with zero rehearsal.', category: 'SOCIAL' },
+    custom: { title: 'Unrehearsed huddle', description: 'Get the squad into a hand-stack huddle on the court and break with a cheer nobody has rehearsed.', category: 'SOCIAL' },
   },
   {
     key: 'library-plank', giver: 'hugo', group: 'demo-library-night-owls', state: 'attempted', attempts: [{ u: 'ivy', kind: 'confirmed' }],
-    custom: { title: 'Plank book report', description: 'Hold a plank while summarizing a book you only skimmed. Confidence is mandatory.', category: 'FITNESS' },
+    custom: { title: 'Plank study session', description: 'Hold a plank while you review your notes on a tablet. Shaking is allowed, quitting is not.', category: 'FITNESS' },
   },
   {
     key: 'critics-custom', giver: 'blake', group: 'demo-dining-hall-critics', state: 'attempted', attempts: [{ u: 'gia', kind: 'confirmed' }],
-    custom: { title: 'Dessert critic', description: 'Take a bite of the dining hall dessert and give a one-line review with a score out of five.', category: 'FOOD' },
+    custom: { title: 'Michelin spoonful', description: 'Take one spoonful of dessert, close your eyes, and rate it like a Michelin critic. Dramatic pause required.', category: 'FOOD' },
   },
   { key: 'frisbee-open', giver: 'eli', group: 'demo-frisbee-club', state: 'pending', custom: { title: 'Sunset frisbee toss', description: 'Catch a frisbee at golden hour and post the best throw of the week.', category: 'OUTDOORS' } },
+  { key: 'trend-lipsync', giver: 'kira', state: 'pending', custom: { title: 'Dining hall lip sync', description: 'Lip sync the most dramatic chorus you know while holding eye contact with your soup.', category: 'FUNNY' } },
+  { key: 'trend-sock', giver: 'hugo', state: 'pending', custom: { title: 'One-take sock toss', description: 'Land a rolled-up sock in a laundry basket across the room in one take, then celebrate like you won the title.', category: 'SKILL' } },
+  { key: 'trend-tour', giver: 'finn', state: 'pending', custom: { title: 'Hallway landmark tour', description: 'Give a 30-second tour of your dorm hallway like it is a national landmark. Full tour guide voice.', category: 'CREATIVE' } },
 ]
 
 export interface SeedSummary {
