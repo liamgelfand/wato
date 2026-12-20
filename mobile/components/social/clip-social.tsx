@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { FlatList, StyleSheet, TextInput, View } from 'react-native'
 import { COMMENT_MAX_LENGTH } from '@wato/contracts'
 import { useResource } from '../../hooks/use-resource'
@@ -27,11 +27,24 @@ const toState = (s: ReactionSummary): ReactionState => ({
   mine: s.mine ? (FROM_API[s.mine] ?? null) : null,
 })
 
+/** Lets a like made elsewhere (double-tap) refresh any mounted ClipReactions for that clip. */
+const likeListeners = new Set<(attemptId: string) => void>()
+
 /** Reaction picker for a clip. Optimistic, rolls back on error, and refreshes when someone else reacts live. */
 export function ClipReactions({ attemptId }: { attemptId: string }) {
   const toast = useToast()
   const summary = useResource(async () => toState(await api.reactions.get(attemptId)), [attemptId])
   const { reload } = summary
+
+  useEffect(() => {
+    const onLike = (id: string) => {
+      if (id === attemptId) void reload()
+    }
+    likeListeners.add(onLike)
+    return () => {
+      likeListeners.delete(onLike)
+    }
+  }, [attemptId, reload])
 
   useRealtime((e) => {
     if (e.type === 'reaction' && e.attemptId === attemptId) void reload()
@@ -53,6 +66,22 @@ export function ClipReactions({ attemptId }: { attemptId: string }) {
     }
   }
   return <ReactionBar state={state} onReact={onReact} orientation="horizontal" tone="surface" />
+}
+
+/** Double-tap like: sets the fire reaction only when the viewer has no reaction yet, so an existing one is never replaced or cleared. */
+export function useLikeClip(attemptId: string) {
+  const toast = useToast()
+  return useCallback(async () => {
+    try {
+      const current = await api.reactions.get(attemptId)
+      if (current.mine) return
+      await api.reactions.set(attemptId, TO_API.fire)
+      likeListeners.forEach((l) => l(attemptId))
+    } catch (e) {
+      haptic.error()
+      toast.show({ message: describeError(e), tone: 'error' })
+    }
+  }, [attemptId, toast])
 }
 
 /** Comment count for a clip (first page, kept current by realtime), for badges outside the comment list. */

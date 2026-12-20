@@ -89,7 +89,7 @@ Modal routes live in the root `app/_layout.tsx`: `capture` (full-screen, slides 
 
 ## Prototype screens (mock data, no API)
 
-- **Feed** (`app/(tabs)/index.tsx`, `components/feed/clip-card.tsx`): paging full-screen clips. Swipe vertically to page; tap pauses/plays; double-tap fires a fire reaction (flame icon burst); the right rail has the four reactions (optimistic, rolled back on failure), comments and share (opens a placeholder sheet). Only the visible page and its neighbours mount a video player; playback pauses when the tab loses focus or the app backgrounds. Starts muted — tap the speaker.
+- **Feed** (`app/(tabs)/index.tsx`, `components/feed/clip-card.tsx`): paging full-screen clips. Swipe vertically to page; tap pauses/plays (glyph flash); hold pauses while held; double-tap fires a fire reaction (heart burst); a thin progress line shows position; the right rail has the four reactions (optimistic, rolled back on failure), comments and share (opens a placeholder sheet). Only the visible page and its neighbours mount a video player; playback pauses when the tab loses focus or the app backgrounds. Sound is on by default; the mute button in the rail appears only when paused or after tapping the right edge, and fades after ~2s.
 - **Clip detail** (`app/clip/[id].tsx`): same card, full-screen modal, opened by tapping a clip's title/author.
 - **Capture** (`app/capture.tsx`): permission gate (with denied → Open Settings state), 3-2-1 timer (toggle), 30 s record with progress ring, flip, torch, review with Retake / Post. Post is simulated: it goes back and shows a toast.
 - Feed, inbox and capture run on the dares API (`lib/dares/`); there is no mock data left. Upload progress lives in `components/dares/upload-status.tsx`.
