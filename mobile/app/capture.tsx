@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState, Linking, StyleSheet, View } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
+import { Directions, Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { StatusBar } from 'expo-status-bar'
 import { CameraView, useCameraPermissions, useMicrophonePermissions, type CameraType } from 'expo-camera'
 import { VideoView, useVideoPlayer } from 'expo-video'
@@ -264,9 +265,28 @@ export default function CaptureScreen() {
   const recording = phase === 'recording'
   const busy = phase === 'countdown'
 
+  const flip = () => {
+    if (recording) return
+    haptic.select()
+    setFacing((f) => (f === 'back' ? 'front' : 'back'))
+  }
+  // Double-tap or swipe sideways flips the camera; swipe down closes (never mid-recording). Buttons stay as the visible path.
+  const cameraGesture = Gesture.Race(
+    Gesture.Tap().numberOfTaps(2).runOnJS(true).onEnd(flip),
+    Gesture.Fling().direction(Directions.LEFT | Directions.RIGHT).runOnJS(true).onEnd(flip),
+    Gesture.Fling()
+      .direction(Directions.DOWN)
+      .runOnJS(true)
+      .onEnd(() => {
+        if (!recording) close()
+      }),
+  )
+
   return (
     <View style={[styles.fill, { backgroundColor: '#000' }]}>
       <StatusBar style="light" />
+      <GestureDetector gesture={cameraGesture}>
+        <View style={StyleSheet.absoluteFill}>
       <CameraView
         ref={cameraRef}
         style={StyleSheet.absoluteFill}
@@ -278,6 +298,8 @@ export default function CaptureScreen() {
         enableTorch={torch && facing === 'back'}
         onCameraReady={() => setCameraReady(true)}
       />
+        </View>
+      </GestureDetector>
 
       <View style={[styles.topBar, { top: insets.top + spacing.sm }]} pointerEvents="box-none">
         <IconButton variant="video" icon="close" label="Close camera" onPress={close} />

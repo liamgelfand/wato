@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { router } from 'expo-router'
+import Animated, { FadeIn } from 'react-native-reanimated'
 import { DareRow } from '../../components/dares/dare-row'
 import { UploadStatus } from '../../components/dares/upload-status'
 import { ScreenShell } from '../../components/screen-shell'
@@ -14,11 +15,19 @@ import { describeError } from '../../lib/api-v2/errors'
 import type { Dare } from '../../lib/api-v2/endpoints'
 import { api } from '../../lib/auth/runtime'
 import { confirm } from '../../lib/confirm'
+import { scheduleUndoable, type UndoHandle } from '../../lib/gestures/undo'
 import { TAB_BAR_CLEARANCE } from '../../lib/tab-bar-metrics'
 import { haptic } from '../../theme/haptics'
 import { spacing } from '../../theme/layout'
+import { duration } from '../../theme/motion'
 
 type Role = 'received' | 'sent'
+
+function insertAt<T>(items: T[], item: T, index: number): T[] {
+  const next = items.slice()
+  next.splice(Math.min(Math.max(index, 0), next.length), 0, item)
+  return next
+}
 
 export default function DaresTab() {
   const toast = useToast()
@@ -70,6 +79,70 @@ export default function DaresTab() {
     })
   }
 
+  /** Swipe right: accept if needed, then jump straight into capture. */
+  const swipeAccept = async (dare: Dare) => {
+    if (dare.myResponse === 'ACCEPTED') return film(dare)
+    setBusyId(dare.id)
+    try {
+      const next = await api.dares.accept(dare.id)
+      list.setItems((prev) => prev.map((d) => (d.id === dare.id ? next : d)))
+      film(next)
+    } catch (e) {
+      haptic.error()
+      toast.show({ message: describeError(e), tone: 'error' })
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  // Swipe left: the row leaves now, the decline is sent once the undo window closes.
+  const pending = useRef(new Set<UndoHandle>())
+  const roleRef = useRef(role)
+  roleRef.current = role
+  useEffect(() => {
+    const open = pending.current
+    // Switching role (or leaving) commits what is pending, so a restore can never land in the other role's list.
+    return () => open.forEach((h) => h.flush())
+  }, [role])
+
+  const swipeDismiss = useCallback(
+    (dare: Dare) => {
+      const index = list.items.findIndex((d) => d.id === dare.id)
+      const dismissedIn = role
+      const restore = () => {
+        if (roleRef.current !== dismissedIn) return
+        list.setItems((prev) => (prev.some((d) => d.id === dare.id) ? prev : insertAt(prev, dare, index)))
+      }
+      list.setItems((prev) => prev.filter((d) => d.id !== dare.id))
+      const handle: UndoHandle = scheduleUndoable(
+        async () => {
+          pending.current.delete(handle)
+          try {
+            await api.dares.decline(dare.id)
+          } catch (e) {
+            restore()
+            haptic.error()
+            toast.show({ message: describeError(e), tone: 'error' })
+          }
+        },
+        restore,
+      )
+      pending.current.add(handle)
+      toast.show({
+        message: 'Dare dismissed. Nobody is notified.',
+        actionLabel: 'Undo',
+        durationMs: 4500,
+        onAction: () => {
+          if (handle.undo()) {
+            pending.current.delete(handle)
+            haptic.select()
+          }
+        },
+      })
+    },
+    [list, toast, role],
+  )
+
   const film = (dare: Dare) => router.push({ pathname: '/capture', params: { dareId: dare.id } })
 
   const empty =
@@ -110,7 +183,7 @@ export default function DaresTab() {
       ) : !list.items.length ? (
         empty
       ) : (
-        <>
+        <Animated.View entering={FadeIn.duration(duration.base)} style={styles.list}>
           {list.items.map((item) => (
             <DareRow
               key={item.id}
@@ -121,12 +194,14 @@ export default function DaresTab() {
               onDecline={decline}
               onFilm={film}
               onCancel={cancel}
+              onSwipeAccept={swipeAccept}
+              onSwipeDismiss={swipeDismiss}
             />
           ))}
           {list.hasMore ? (
             <Button label="Load more" variant="secondary" loading={list.loadingMore} onPress={() => void list.loadMore()} />
           ) : null}
-        </>
+        </Animated.View>
       )}
       <View style={{ height: TAB_BAR_CLEARANCE }} />
     </ScreenShell>
@@ -134,5 +209,6 @@ export default function DaresTab() {
 }
 
 const styles = StyleSheet.create({
+  list: { gap: spacing.md },
   tabs: { flexDirection: 'row', gap: spacing.sm },
 })

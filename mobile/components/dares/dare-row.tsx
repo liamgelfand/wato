@@ -5,6 +5,7 @@ import { spacing } from '../../theme/layout'
 import { Avatar } from '../ui/avatar'
 import { Button } from '../ui/button'
 import { Card } from '../ui/card'
+import { SwipeRow } from '../ui/swipe-row'
 import { Text } from '../ui/text'
 
 type Props = {
@@ -15,9 +16,13 @@ type Props = {
   onDecline: (d: Dare) => void
   onFilm: (d: Dare) => void
   onCancel: (d: Dare) => void
+  /** Swipe right: accept (if needed) and go straight to capture. */
+  onSwipeAccept?: (d: Dare) => void
+  /** Swipe left: dismiss with undo. */
+  onSwipeDismiss?: (d: Dare) => void
 }
 
-export function DareRow({ dare, role, busy, onAccept, onDecline, onFilm, onCancel }: Props) {
+export function DareRow({ dare, role, busy, onAccept, onDecline, onFilm, onCancel, onSwipeAccept, onSwipeDismiss }: Props) {
   const expired = isExpired(dare)
   const who = role === 'received' ? dare.giver : dare.target.type === 'USER' ? dare.target.user : null
   const whoName = who ? who.displayName || who.username : targetName(dare)
@@ -30,7 +35,9 @@ export function DareRow({ dare, role, busy, onAccept, onDecline, onFilm, onCance
           ? 'Expired'
           : expiryLabel(dare.expiresAt)
 
-  return (
+  const swipeable = role === 'received' && canRespond(dare) && !busy
+
+  const card = (
     <Card style={styles.card}>
       <View style={styles.head}>
         <Avatar name={whoName} uri={who?.avatarUrl} size={36} />
@@ -76,6 +83,29 @@ export function DareRow({ dare, role, busy, onAccept, onDecline, onFilm, onCance
         </Text>
       ) : null}
     </Card>
+  )
+
+  if (!swipeable) return card
+  return (
+    <SwipeRow
+      start={
+        onSwipeAccept
+          ? {
+              label: dare.myResponse === 'ACCEPTED' ? 'Film it' : 'Accept & film',
+              icon: 'videocam',
+              snapBack: true,
+              onCommit: () => onSwipeAccept(dare),
+            }
+          : undefined
+      }
+      end={
+        onSwipeDismiss && dare.myResponse !== 'DECLINED'
+          ? { label: 'Dismiss', icon: 'close-circle-outline', onCommit: () => onSwipeDismiss(dare) }
+          : undefined
+      }
+    >
+      {card}
+    </SwipeRow>
   )
 }
 

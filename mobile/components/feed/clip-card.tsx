@@ -22,6 +22,7 @@ import { IconButton } from '../ui/icon-button'
 import { Pressable } from '../ui/pressable'
 import { ReactionBurst } from '../ui/reaction-burst'
 import { Text } from '../ui/text'
+import { AnimatedCount } from '../ui/animated-count'
 import { formatCount } from '../ui/reaction-bar'
 import { useCommentCount, useLikeClip } from '../social/clip-social'
 import {
@@ -150,9 +151,7 @@ function CommentButton({ attempt, onPress, color }: { attempt: Attempt; onPress:
   return (
     <Pressable accessibilityLabel={`Comments, ${count}`} accessibilityHint="Opens comments" style={styles.railButton} onPress={onPress}>
       <Icon name="chatbubble-outline" size={26} color={color} />
-      <Text variant="caption" tone="onVideo" style={styles.shadow} accessibilityElementsHidden>
-        {formatCount(count)}
-      </Text>
+      <AnimatedCount value={count} format={formatCount} variant="caption" tone="onVideo" style={styles.shadow} accessibilityElementsHidden />
     </Pressable>
   )
 }

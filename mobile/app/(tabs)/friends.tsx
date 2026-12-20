@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native'
 import { router } from 'expo-router'
+import Animated, { FadeIn } from 'react-native-reanimated'
 import { ScreenShell } from '../../components/screen-shell'
 import { Tag } from '../../components/people/tag'
 import { ErrorState, RowSkeletons } from '../../components/state-views'
@@ -14,6 +15,7 @@ import { usePaged, useReloadOnFocus } from '../../hooks/use-resource'
 import { api } from '../../lib/auth/runtime'
 import { TAB_BAR_CLEARANCE } from '../../lib/tab-bar-metrics'
 import { radii, spacing } from '../../theme/layout'
+import { duration } from '../../theme/motion'
 
 /** The "Groups" tab: your groups, plus entry points to friends and invite codes. */
 export default function GroupsTab() {
@@ -49,7 +51,7 @@ export default function GroupsTab() {
           onSecondary={() => router.push('/groups/join')}
         />
       ) : (
-        <View style={styles.list}>
+        <Animated.View entering={FadeIn.duration(duration.base)} style={styles.list}>
           {list.items.map((g) => (
             <Pressable
               key={g.id}
@@ -72,7 +74,7 @@ export default function GroupsTab() {
           ))}
           {list.hasMore ? <Button label="Load more" variant="ghost" loading={list.loadingMore} onPress={list.loadMore} /> : null}
           <Button label="Join with an invite" variant="ghost" onPress={() => router.push('/groups/join')} />
-        </View>
+        </Animated.View>
       )}
       <View style={{ height: TAB_BAR_CLEARANCE }} />
     </ScreenShell>

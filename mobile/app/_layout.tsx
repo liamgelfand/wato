@@ -33,6 +33,9 @@ function AppShell() {
           headerShown: false,
           contentStyle: { backgroundColor: colors.background, flex: 1 },
           animation: 'slide_from_right',
+          // Edge-swipe back (iOS: from anywhere on the screen). Modals drag down natively.
+          gestureEnabled: true,
+          fullScreenGestureEnabled: true,
         }}
       >
         <Stack.Screen name="(tabs)" />
