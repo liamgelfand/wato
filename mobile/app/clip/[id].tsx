@@ -63,7 +63,6 @@ export default function ClipDetailScreen() {
   const { handlers, sheets } = useClipActions({
     myUserId: me.id,
     onRemoved: () => router.back(),
-    onUpdated: (a) => clip.setData(() => a),
   })
   const a = clip.data
 
@@ -98,7 +97,6 @@ export default function ClipDetailScreen() {
     )
   }
 
-  const isGiver = a.dare.giver.id === me.id
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <GestureDetector gesture={swipeDown}>
@@ -113,8 +111,6 @@ export default function ClipDetailScreen() {
         onClose={close}
         onShare={handlers.onShare}
         onMore={handlers.onMore}
-        onConfirm={isGiver ? handlers.onConfirm : undefined}
-        onDispute={isGiver ? handlers.onDispute : undefined}
         topInset={insets.top}
         bottomInset={insets.bottom}
       />

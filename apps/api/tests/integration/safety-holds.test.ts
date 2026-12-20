@@ -34,7 +34,7 @@ async function seedClip(author: TestUser, giver: TestUser) {
       expiresAt: new Date(Date.now() + 86_400_000),
     },
   })
-  const attempt = await t.db.dareAttempt.create({ data: { dareId: dare.id, userId: author.id, status: 'CONFIRMED', postedAt: new Date() } })
+  const attempt = await t.db.dareAttempt.create({ data: { dareId: dare.id, userId: author.id, status: 'POSTED', postedAt: new Date() } })
   await t.db.clip.create({
     data: { attemptId: attempt.id, streamUid: `fake-${uid()}`, status: 'READY', uploadExpiresAt: new Date(), durationSec: 10, readyAt: new Date() },
   })
@@ -85,7 +85,7 @@ describe('jury access and takedown', () => {
     // The case resolves cleanly: no outcome, no reputation, and the jury never touched the clip.
     expect(await t.db.juryCase.findUniqueOrThrow({ where: { id: w.caseId } })).toMatchObject({ status: 'NO_QUORUM', outcome: null })
     expect(await t.db.voterReputation.count({ where: { userId: { in: w.jurors.map((x) => x.id) } } })).toBe(0)
-    expect((await t.db.dareAttempt.findUniqueOrThrow({ where: { id: w.attemptId } })).status).toBe('CONFIRMED')
+    expect((await t.db.dareAttempt.findUniqueOrThrow({ where: { id: w.attemptId } })).status).toBe('POSTED')
 
     // Hidden content cannot be retrieved or confirmed: the same 404 as a case that never existed.
     const missing = await call(j, 'GET', '/jury/cases/does-not-exist')

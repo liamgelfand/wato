@@ -266,8 +266,8 @@ export function moderationRoutes(r: Router) {
         if (body.decision === 'OVERTURN') {
           if (appeal.kind === 'DISPUTE' && appeal.attemptId) {
             await tx.dareAttempt.updateMany({
-              where: { id: appeal.attemptId, status: 'DISPUTED' },
-              data: { status: 'CONFIRMED', decidedAt: now, decisionReason: null },
+              where: { id: appeal.attemptId, status: 'REMOVED' },
+              data: { status: 'POSTED', decidedAt: now, decisionReason: null },
             })
           }
           if (appeal.kind === 'MODERATION' && appeal.strike) {

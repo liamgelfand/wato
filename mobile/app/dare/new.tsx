@@ -81,10 +81,10 @@ export default function NewDareScreen() {
     setBusy(true)
     setErrors({})
     try {
-      const body: CreateDareRequest = { target, expiresInHours: hours, ...content }
+      const body: CreateDareRequest = { invite: target, expiresInHours: hours, ...content }
       await api.dares.create(body)
       haptic.post()
-      toast.show({ message: 'Dare sent', tone: 'success' })
+      toast.show({ message: 'Challenge posted', tone: 'success' })
       router.back()
     } catch (e) {
       haptic.error()

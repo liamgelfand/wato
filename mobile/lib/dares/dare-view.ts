@@ -33,7 +33,8 @@ export function canFilm(dare: Dare, now = Date.now()) {
 }
 
 export function targetName(dare: Dare) {
-  return dare.target.type === 'USER' ? dare.target.user.displayName || dare.target.user.username : dare.target.group.name
+  if (!dare.invite) return 'Anyone'
+  return dare.invite.type === 'USER' ? dare.invite.user.displayName || dare.invite.user.username : dare.invite.group.name
 }
 
 export function applyResponse(dare: Dare, response: 'ACCEPTED' | 'DECLINED' | null): Dare {

@@ -24,14 +24,12 @@ type Props = {
 
 export function DareRow({ dare, role, busy, onAccept, onDecline, onFilm, onCancel, onSwipeAccept, onSwipeDismiss }: Props) {
   const expired = isExpired(dare)
-  const who = role === 'received' ? dare.giver : dare.target.type === 'USER' ? dare.target.user : null
+  const who = role === 'received' ? dare.giver : dare.invite?.type === 'USER' ? dare.invite.user : null
   const whoName = who ? who.displayName || who.username : targetName(dare)
   const status =
-    dare.state === 'COMPLETED'
-      ? 'Done'
-      : dare.state === 'CANCELED'
-        ? 'Canceled'
-        : expired
+    dare.state === 'CANCELED'
+      ? 'Canceled'
+      : expired
           ? 'Expired'
           : expiryLabel(dare.expiresAt)
 
@@ -47,7 +45,7 @@ export function DareRow({ dare, role, busy, onAccept, onDecline, onFilm, onCance
           </Text>
           <Text variant="caption" tone={expired ? 'danger' : 'textMuted'}>
             {status}
-            {dare.target.type === 'GROUP' && role === 'received' ? ` · ${dare.target.group.name}` : ''}
+            {dare.invite?.type === 'GROUP' && role === 'received' ? ` · ${dare.invite.group.name}` : ''}
           </Text>
         </View>
       </View>
@@ -77,7 +75,7 @@ export function DareRow({ dare, role, busy, onAccept, onDecline, onFilm, onCance
           <Button label="Cancel dare" variant="ghost" disabled={busy} onPress={() => onCancel(dare)} />
         </View>
       ) : null}
-      {role === 'sent' && dare.target.type === 'USER' && dare.targetResponse === 'ACCEPTED' && !expired ? (
+      {role === 'sent' && dare.invite?.type === 'USER' && dare.targetResponse === 'ACCEPTED' && !expired ? (
         <Text variant="caption" tone="textMuted">
           Accepted
         </Text>

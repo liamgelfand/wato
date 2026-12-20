@@ -9,7 +9,7 @@ import { blockedUserIds, mutedUserIds } from './social.js'
 
 /** A posted clip the viewer may see: the same audience, block and hold rules as the feed. Anything else is null. */
 export async function findViewableClip(db: Db, viewerId: string, attemptId: string): Promise<{ id: string; ownerId: string } | null> {
-  const visible = await postedAttemptsWhere(db, viewerId, { scope: 'all', ignoreMutes: true })
+  const visible = await postedAttemptsWhere(db, viewerId, { scope: 'public', ignoreMutes: true })
   const row = await db.dareAttempt.findFirst({ where: { AND: [visible, { id: attemptId }] }, select: { id: true, userId: true } })
   return row ? { id: row.id, ownerId: row.userId } : null
 }

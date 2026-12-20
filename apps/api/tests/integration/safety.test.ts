@@ -54,7 +54,7 @@ async function seedClip(author: TestUser, giver: TestUser, opts: { groupId?: str
     },
   })
   const attempt = await t.db.dareAttempt.create({
-    data: { dareId: dare.id, userId: author.id, status: opts.groupId ? 'PENDING_CONFIRMATION' : 'CONFIRMED', postedAt: new Date() },
+    data: { dareId: dare.id, userId: author.id, status: 'POSTED', postedAt: new Date() },
   })
   await t.db.clip.create({
     data: { attemptId: attempt.id, streamUid: `fake-${uid()}`, status: 'READY', uploadExpiresAt: new Date(), durationSec: 10, readyAt: new Date() },
@@ -100,6 +100,7 @@ describe('reports', () => {
     const friend = await makeUser(t)
     await befriend(a, friend)
     const { dareId, attemptId } = await seedClip(a, friend)
+    await t.db.block.createMany({ data: [{ blockerId: stranger.id, blockedId: a.id }, { blockerId: stranger.id, blockedId: friend.id }] })
     expect((await report(a, 'USER', a.id)).statusCode).toBe(400)
     expect((await report(a, 'USER', 'nope')).statusCode).toBe(404)
     expect((await report(stranger, 'DARE', dareId)).statusCode).toBe(404)
@@ -199,7 +200,7 @@ describe('moderation queue, roles and audit', () => {
     const second = await call(mod, 'POST', '/moderation/takedowns', { targetType: 'CLIP', targetId: clips[1]?.attemptId, reason: 'HARASSMENT', strike: true })
     expect(second.json().userSuspendedUntil).not.toBeNull()
     const blocked = await call(offender, 'POST', '/dares', {
-      target: { type: 'USER', userId: friend.id }, title: 'Sing the menu', description: 'Sing a dining hall menu like an opera star.', category: 'FUNNY',
+      invite: { type: 'USER', userId: friend.id }, title: 'Sing the menu', description: 'Sing a dining hall menu like an opera star.', category: 'FUNNY',
     })
     expect(blocked.statusCode).toBe(403)
     expect(blocked.json().error.code).toBe('ACCOUNT_SUSPENDED')
@@ -332,14 +333,15 @@ describe('block and mute enforcement across every read path', () => {
 })
 
 describe('appeals', () => {
-  it('lets the completer appeal a disputed clip once; a moderator overturns it', async () => {
+  it('lets the completer appeal a removed clip once; a moderator overturns it', async () => {
     const author = await makeUser(t)
     const giver = await makeUser(t)
     const mod = await staff('MODERATOR')
     const group = await makeGroup(giver, [author])
     const { attemptId } = await seedClip(author, giver, { groupId: group })
     expect((await call(author, 'POST', `/attempts/${attemptId}/appeal`, { message: 'It was fine' })).statusCode).toBe(409)
-    expect((await call(giver, 'POST', `/attempts/${attemptId}/dispute`, { reason: 'NOT_THE_DARE' })).statusCode).toBe(200)
+    // A takedown (jury or moderator) moves the clip to REMOVED; the giver has no say.
+    await t.db.dareAttempt.update({ where: { id: attemptId }, data: { status: 'REMOVED', decisionReason: 'JURY' } })
 
     expect((await call(giver, 'POST', `/attempts/${attemptId}/appeal`, { message: 'mine?' })).statusCode).toBe(404)
     const appeal = await call(author, 'POST', `/attempts/${attemptId}/appeal`, { message: 'It was exactly the dare' })
@@ -349,7 +351,7 @@ describe('appeals', () => {
     const queue = (await call(mod, 'GET', '/moderation/appeals')).json().items as { id: string; attemptId: string }[]
     expect(queue.some((a) => a.attemptId === attemptId)).toBe(true)
     expect((await call(mod, 'POST', `/moderation/appeals/${appeal.json().id}/resolve`, { decision: 'OVERTURN' })).statusCode).toBe(204)
-    expect((await t.db.dareAttempt.findUniqueOrThrow({ where: { id: attemptId } })).status).toBe('CONFIRMED')
+    expect((await t.db.dareAttempt.findUniqueOrThrow({ where: { id: attemptId } })).status).toBe('POSTED')
     expect((await call(author, 'GET', '/appeals')).json().items[0]).toMatchObject({ status: 'OVERTURNED' })
     expect((await call(mod, 'POST', `/moderation/appeals/${appeal.json().id}/resolve`, { decision: 'UPHOLD' })).statusCode).toBe(409)
   })
@@ -385,7 +387,7 @@ describe('pre-post screening', () => {
     const b = await makeUser(t)
     await befriend(a, b)
     const dare = (description: string) =>
-      call(a, 'POST', '/dares', { target: { type: 'USER', userId: b.id }, title: 'Silly dare', description, category: 'FUNNY' })
+      call(a, 'POST', '/dares', { invite: { type: 'USER', userId: b.id }, title: 'Silly dare', description, category: 'FUNNY' })
     const blocked = await dare('Tell everyone to kys loudly')
     expect(blocked.statusCode).toBe(422)
     expect(blocked.json().error.code).toBe('CONTENT_BLOCKED')
@@ -407,7 +409,7 @@ describe('pre-post screening', () => {
     const author = await makeUser(t)
     const giver = await makeUser(t)
     await befriend(author, giver)
-    const dare = await call(giver, 'POST', '/dares', { target: { type: 'USER', userId: author.id }, title: 'Silly dare', description: 'Sing the dining hall menu.', category: 'FUNNY' })
+    const dare = await call(giver, 'POST', '/dares', { invite: { type: 'USER', userId: author.id }, title: 'Silly dare', description: 'Sing the dining hall menu.', category: 'FUNNY' })
     const started = await call(author, 'POST', `/dares/${dare.json().id}/attempts`, {})
     const attemptId = started.json().attempt.id as string
     return { author, giver, attemptId, streamUid: (await t.db.clip.findUniqueOrThrow({ where: { attemptId } })).streamUid }
@@ -520,12 +522,12 @@ describe('blind jury', () => {
     for (const j of jurors.slice(1, 4)) await call(j, 'POST', `/jury/cases/${caseId}/vote`, { vote: 'VERIFY' })
     // One rejection, three verifications, one juror still out: still open and the clip is untouched.
     expect((await t.db.juryCase.findUniqueOrThrow({ where: { id: caseId } })).status).toBe('OPEN')
-    expect((await t.db.dareAttempt.findUniqueOrThrow({ where: { id: w.attemptId } })).status).toBe('CONFIRMED')
+    expect((await t.db.dareAttempt.findUniqueOrThrow({ where: { id: w.attemptId } })).status).toBe('POSTED')
     await call(jurors[4] as TestUser, 'POST', `/jury/cases/${caseId}/vote`, { vote: 'VERIFY' })
 
     const closed = await t.db.juryCase.findUniqueOrThrow({ where: { id: caseId } })
     expect(closed).toMatchObject({ status: 'CLOSED', outcome: 'VERIFIED' })
-    expect((await t.db.dareAttempt.findUniqueOrThrow({ where: { id: w.attemptId } })).status).toBe('CONFIRMED')
+    expect((await t.db.dareAttempt.findUniqueOrThrow({ where: { id: w.attemptId } })).status).toBe('POSTED')
     expect(await feedIds(w.authorFriend)).toContain(w.attemptId)
     const reps = await t.db.voterReputation.findMany({ where: { userId: { in: jurors.map((j) => j.id) } } })
     expect(reps).toHaveLength(5)
@@ -545,7 +547,7 @@ describe('blind jury', () => {
       await call(j, 'POST', `/jury/cases/${caseId}/vote`, votes[i] === 'VERIFY' ? { vote: 'VERIFY' } : { vote: 'REJECT', reasonCode: 'NOT_VISIBLE' })
     }
     expect(await t.db.juryCase.findUniqueOrThrow({ where: { id: caseId } })).toMatchObject({ status: 'CLOSED', outcome: 'REJECTED' })
-    expect(await t.db.dareAttempt.findUniqueOrThrow({ where: { id: w.attemptId } })).toMatchObject({ status: 'DISPUTED', decisionReason: 'JURY' })
+    expect(await t.db.dareAttempt.findUniqueOrThrow({ where: { id: w.attemptId } })).toMatchObject({ status: 'REMOVED', decisionReason: 'JURY' })
     expect(await feedIds(w.authorFriend)).not.toContain(w.attemptId)
     const weights = await t.db.juryAssignment.findMany({ where: { caseId }, orderBy: { votedAt: 'asc' } })
     expect(weights[0]?.weight).toBeLessThan(1)
@@ -579,7 +581,7 @@ describe('blind jury', () => {
     expect((await call(jurors[1] as TestUser, 'POST', `/jury/cases/${caseId}/vote`, { vote: 'VERIFY' })).statusCode).toBe(404)
     await closeDueJuryCases({ db: t.db, now: () => new Date() } as never)
     expect(await t.db.juryCase.findUniqueOrThrow({ where: { id: caseId } })).toMatchObject({ status: 'NO_QUORUM', outcome: null })
-    expect((await t.db.dareAttempt.findUniqueOrThrow({ where: { id: w.attemptId } })).status).toBe('CONFIRMED')
+    expect((await t.db.dareAttempt.findUniqueOrThrow({ where: { id: w.attemptId } })).status).toBe('POSTED')
     expect(await t.db.voterReputation.count({ where: { userId: jurors[0]?.id } })).toBe(0)
 
     // An expired, unsettled case no longer blocks a new one.

@@ -14,13 +14,14 @@ function dare(over: Partial<Dare> = {}): Dare {
   return {
     id: 'd1',
     giver: user,
-    target: { type: 'USER', user: { ...user, id: 'u2', username: 'bo', displayName: null } },
+    invite: { type: 'USER', user: { ...user, id: 'u2', username: 'bo', displayName: null } },
     title: 'Eat a lemon',
     description: 'Whole thing',
     category: 'FOOD',
     templateId: null,
     state: 'OPEN',
     expiresAt: at(3 * 3600_000),
+    attemptCount: 0,
     myResponse: null,
     targetResponse: null,
     myAttemptId: null,
@@ -56,9 +57,10 @@ describe('dare view', () => {
     assert.equal(canFilm(dare({ myResponse: 'ACCEPTED' }), NOW), true)
   })
 
-  it('names the target', () => {
+  it('names the invite', () => {
     assert.equal(targetName(dare()), 'bo')
-    assert.equal(targetName(dare({ target: { type: 'GROUP', group: { id: 'g', name: 'Storrs 4B' } } })), 'Storrs 4B')
+    assert.equal(targetName(dare({ invite: null })), 'Anyone')
+    assert.equal(targetName(dare({ invite: { type: 'GROUP', group: { id: 'g', name: 'Storrs 4B' } } })), 'Storrs 4B')
   })
 })
 

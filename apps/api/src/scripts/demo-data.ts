@@ -59,28 +59,29 @@ const FRIENDS: [U, U, 'ACCEPTED' | 'PENDING' | 'DECLINED'][] = [
 ]
 
 const GROUPS: { slug: string; name: string; description: string; owner: U; members: U[]; privacy: 'PRIVATE' | 'PUBLIC' }[] = [
-  { slug: 'demo-towers-3rd-floor', name: 'Towers 3rd Floor', description: 'Dorm floor group. Dares stay on the hallway.', owner: 'avery', members: ['blake', 'casey', 'dana'], privacy: 'PRIVATE' },
+  { slug: 'demo-towers-3rd-floor', name: 'Towers 3rd Floor', description: 'Dorm floor group. Challenges stay on the hallway.', owner: 'avery', members: ['blake', 'casey', 'dana'], privacy: 'PRIVATE' },
   { slug: 'demo-frisbee-club', name: 'Frisbee Club', description: 'Club crew. Friendly dares between practices.', owner: 'finn', members: ['eli', 'gia', 'jonah'], privacy: 'PUBLIC' },
   { slug: 'demo-library-night-owls', name: 'Library Night Owls', description: 'Study break dares.', owner: 'hugo', members: ['ivy', 'kira', 'gia'], privacy: 'PRIVATE' },
   { slug: 'demo-dining-hall-critics', name: 'Dining Hall Critics', description: 'Taste tests and cereal remixes.', owner: 'blake', members: ['gia', 'avery', 'leo'], privacy: 'PUBLIC' },
 ]
 
-type AttemptKind = 'confirmed' | 'awaiting' | 'disputed' | 'processing'
+type AttemptKind = 'posted' | 'removed' | 'processing'
 type DareSpec = {
   key: string
   giver: U
+  /** Optional invite (a friend or a group); never limits who can attempt. */
   target?: U
   group?: string
   custom: { title: string; description: string; category: DareCategory }
-  /** pending: no response yet; accepted/declined: the target's private response; expired: past expiresAt; attempted: see attempts. */
+  /** pending: no response yet; accepted/declined: the invitee's private response; expired: past expiresAt; attempted: see attempts. */
   state: 'pending' | 'accepted' | 'declined' | 'expired' | 'attempted'
   attempts?: { u: U; kind: AttemptKind }[]
 }
 
 /**
  * Written around the stock clips in media-manifest.json: each dare with a clip describes only what that clip shows.
- * The dares without clips (pending, accepted, declined, expired) are free to be anything funny. Dares with no target
- * and no group are open trend challenges that anyone can try.
+ * The dares without clips (pending, accepted, declined, expired) are free to be anything funny. Challenges with no
+ * invite are open to everyone; invited ones are open too, the invite only notifies. Several have more than one attempt.
  */
 export const DARES: DareSpec[] = [
   { key: 'pending', giver: 'avery', target: 'blake', state: 'pending', custom: { title: 'Post-exam victory lap', description: 'Do a full victory lap around the quad after your last exam. Arms up, no explanations.', category: 'FUNNY' } },
@@ -88,33 +89,33 @@ export const DARES: DareSpec[] = [
   { key: 'declined', giver: 'casey', target: 'dana', state: 'declined', custom: { title: 'Dessert for the table', description: 'Order the whole table dessert and rate every bite like a Michelin critic.', category: 'FOOD' } },
   { key: 'expired', giver: 'eli', target: 'finn', state: 'expired', custom: { title: 'Whiteboard portrait', description: 'Draw our RA on the common room whiteboard in 20 seconds. Flattering is optional.', category: 'CREATIVE' } },
   {
-    key: 'hoop', giver: 'dana', target: 'avery', state: 'attempted', attempts: [{ u: 'avery', kind: 'awaiting' }],
+    key: 'hoop', giver: 'dana', target: 'avery', state: 'attempted', attempts: [{ u: 'avery', kind: 'posted' }],
     custom: { title: 'Call your shot', description: 'Announce the shot like it is game seven, then sink it. Nothing but net or it does not count.', category: 'SKILL' },
   },
   {
-    key: 'friends-1', giver: 'ivy', target: 'jonah', state: 'attempted', attempts: [{ u: 'jonah', kind: 'confirmed' }],
+    key: 'friends-1', giver: 'ivy', target: 'jonah', state: 'attempted', attempts: [{ u: 'jonah', kind: 'posted' }],
     custom: { title: 'Parking garage juggling', description: 'Keep a soccer ball off the ground in the parking garage. Every touch has to look effortless.', category: 'SKILL' },
   },
   {
-    key: 'friends-2', giver: 'kira', target: 'avery', state: 'attempted', attempts: [{ u: 'avery', kind: 'confirmed' }],
+    key: 'friends-2', giver: 'kira', target: 'avery', state: 'attempted', attempts: [{ u: 'avery', kind: 'posted' }],
     custom: { title: 'Guilty-pleasure power ballad', description: 'Sing the chorus of your guilty-pleasure song into a mic like the stadium is sold out. Commit to the face.', category: 'CREATIVE' },
   },
   { key: 'friends-3', giver: 'gia', target: 'hugo', state: 'accepted', custom: { title: 'Instant ramen, five stars', description: 'Upgrade instant ramen with whatever the dorm kitchenette has. Plate it like a fancy restaurant.', category: 'FOOD' } },
   {
     key: 'towers-hallway', giver: 'avery', group: 'demo-towers-3rd-floor', state: 'attempted',
-    attempts: [{ u: 'blake', kind: 'confirmed' }, { u: 'casey', kind: 'confirmed' }, { u: 'dana', kind: 'disputed' }],
+    attempts: [{ u: 'blake', kind: 'posted' }, { u: 'casey', kind: 'posted' }, { u: 'dana', kind: 'removed' }],
     custom: { title: 'Parking lot dance break', description: 'Take over a parking lot or an empty court after dark and hit a full dance break. Most committed move wins the group chat.', category: 'FUNNY' },
   },
   {
-    key: 'frisbee-handshake', giver: 'finn', group: 'demo-frisbee-club', state: 'attempted', attempts: [{ u: 'eli', kind: 'confirmed' }, { u: 'jonah', kind: 'processing' }],
+    key: 'frisbee-handshake', giver: 'finn', group: 'demo-frisbee-club', state: 'attempted', attempts: [{ u: 'eli', kind: 'posted' }, { u: 'jonah', kind: 'processing' }],
     custom: { title: 'Unrehearsed huddle', description: 'Get the squad into a hand-stack huddle on the court and break with a cheer nobody has rehearsed.', category: 'SOCIAL' },
   },
   {
-    key: 'library-plank', giver: 'hugo', group: 'demo-library-night-owls', state: 'attempted', attempts: [{ u: 'ivy', kind: 'confirmed' }],
+    key: 'library-plank', giver: 'hugo', group: 'demo-library-night-owls', state: 'attempted', attempts: [{ u: 'ivy', kind: 'posted' }],
     custom: { title: 'Plank study session', description: 'Hold a plank while you review your notes on a tablet. Shaking is allowed, quitting is not.', category: 'FITNESS' },
   },
   {
-    key: 'critics-custom', giver: 'blake', group: 'demo-dining-hall-critics', state: 'attempted', attempts: [{ u: 'gia', kind: 'confirmed' }],
+    key: 'critics-custom', giver: 'blake', group: 'demo-dining-hall-critics', state: 'attempted', attempts: [{ u: 'gia', kind: 'posted' }],
     custom: { title: 'Michelin spoonful', description: 'Take one spoonful of dessert, close your eyes, and rate it like a Michelin critic. Dramatic pause required.', category: 'FOOD' },
   },
   { key: 'frisbee-open', giver: 'eli', group: 'demo-frisbee-club', state: 'pending', custom: { title: 'Sunset frisbee toss', description: 'Catch a frisbee at golden hour and post the best throw of the week.', category: 'OUTDOORS' } },
@@ -135,9 +136,8 @@ const HOUR = 3_600_000
 const DAY = 24 * HOUR
 
 const ATTEMPT_STATUS = {
-  confirmed: 'CONFIRMED',
-  awaiting: 'PENDING_CONFIRMATION',
-  disputed: 'DISPUTED',
+  posted: 'POSTED',
+  removed: 'REMOVED',
   processing: 'PROCESSING',
 } as const
 
@@ -212,7 +212,6 @@ export async function seedDemo(
     const content = d.custom
     const dareId = `seed_dare_${d.key}`
     const createdAt = new Date(now.getTime() - (d.state === 'expired' ? 10 * DAY : (i % 6) * DAY + 3 * HOUR))
-    const completed = d.target && d.attempts?.some((a) => a.kind === 'confirmed')
     const data = {
       giverId: id(d.giver),
       targetUserId: d.target ? id(d.target) : null,
@@ -221,7 +220,7 @@ export async function seedDemo(
       title: content.title,
       description: content.description,
       category: content.category,
-      status: completed ? ('COMPLETED' as const) : ('OPEN' as const),
+      status: 'OPEN' as const,
       expiresAt: d.state === 'expired' ? new Date(now.getTime() - 3 * DAY) : new Date(now.getTime() + 7 * DAY),
     }
     await db.dare.upsert({ where: { id: dareId }, create: { id: dareId, createdAt, ...data }, update: data })
@@ -241,12 +240,12 @@ export async function seedDemo(
     for (const [j, a] of (d.attempts ?? []).entries()) {
       const posted = a.kind !== 'processing'
       const postedAt = posted ? new Date(now.getTime() - (i * 5 + j + 1) * HOUR) : null
-      const decided = a.kind === 'confirmed' || a.kind === 'disputed'
+      const decided = a.kind === 'removed'
       const attemptData = {
         status: ATTEMPT_STATUS[a.kind],
         postedAt,
         decidedAt: decided && postedAt ? new Date(postedAt.getTime() + HOUR) : null,
-        decisionReason: a.kind === 'disputed' ? 'NOT_THE_DARE' : null,
+        decisionReason: a.kind === 'removed' ? 'JURY' : null,
       }
       const attempt = await db.dareAttempt.upsert({
         where: { dareId_userId: { dareId, userId: id(a.u) } },

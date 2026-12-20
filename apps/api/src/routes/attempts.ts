@@ -4,43 +4,34 @@ import {
   attemptSchema,
   createAttemptRequestSchema,
   createdAttemptSchema,
-  disputeAttemptRequestSchema,
   idParamSchema,
 } from '@wato/contracts'
 import { conflict, notFound } from '../lib/errors.js'
 import type { AppContext, AuthUser, Router } from '../lib/router.js'
 import {
-  assertCanRespond,
   attemptSelect,
+  dareState,
   loadVisibleDare,
   postedAttemptsWhere,
   toAttempt,
   type AttemptRow,
 } from '../services/dares.js'
 import { assertNotSuspended } from '../services/moderation.js'
-import { blockedUserIds, isBlockedEitherWay } from '../services/social.js'
 
 const UPLOAD_WINDOW_MS = 30 * 60 * 1000
 const POSTER_URL_TTL_SEC = 15 * 60
 const POSTER_EXT = { 'image/jpeg': 'jpg', 'image/webp': 'webp' } as const
 const POSTER_MAX_BYTES = 512 * 1024
 
-/** The caller's own attempt (any state), or an attempt they may see in a feed, or one on a dare they gave. */
+/** The caller's own attempt (any state) or a posted attempt they may see. */
 async function loadAttempt(ctx: AppContext, user: AuthUser, id: string): Promise<AttemptRow> {
-  const [where, blocked] = await Promise.all([
-    postedAttemptsWhere(ctx.db, user.id, { scope: 'all', ignoreMutes: true }),
-    blockedUserIds(ctx.db, user.id),
-  ])
+  const where = await postedAttemptsWhere(ctx.db, user.id, { scope: 'public', ignoreMutes: true })
   const row = await ctx.db.dareAttempt.findFirst({
     where: {
       id,
       hiddenAt: null,
       dare: { hiddenAt: null },
-      OR: [
-        { userId: user.id },
-        where,
-        { dare: { giverId: user.id }, userId: { notIn: blocked }, status: { in: ['PENDING_CONFIRMATION', 'CONFIRMED', 'DISPUTED'] } },
-      ],
+      OR: [{ userId: user.id }, where],
     },
     select: attemptSelect,
   })
@@ -48,21 +39,11 @@ async function loadAttempt(ctx: AppContext, user: AuthUser, id: string): Promise
   return row
 }
 
-/** Group-dare attempt awaiting this giver's decision. Foreign, missing and blocked all look like 404. */
-async function loadDecidable(ctx: AppContext, user: AuthUser, id: string) {
-  const row = await ctx.db.dareAttempt.findFirst({
-    where: { id, dare: { giverId: user.id, groupId: { not: null } } },
-    select: { id: true, userId: true, status: true },
-  })
-  if (!row || (await isBlockedEitherWay(ctx.db, user.id, row.userId))) throw notFound()
-  return row
-}
-
 export function attemptRoutes(r: Router) {
   r.route({
     method: 'POST',
     url: '/dares/:id/attempts',
-    summary: 'Start an attempt: returns a Stream direct upload URL (and an R2 presigned poster URL)',
+    summary: 'Attempt an open challenge (any eligible user, many per challenge): returns a Stream direct upload URL (and an R2 presigned poster URL)',
     auth: 'adult',
     limits: [
       { name: 'attempt-create-user', max: 20, windowSec: 3600, by: 'user' },
@@ -75,7 +56,8 @@ export function attemptRoutes(r: Router) {
     async handler({ ctx, user, params, body }) {
       assertNotSuspended(user, ctx.now())
       const dare = await loadVisibleDare(ctx, user, params.id)
-      await assertCanRespond(ctx, user.id, dare)
+      // Open challenge: anyone eligible can attempt while it is open. Invites never gate this.
+      if (dareState(dare, ctx.now()) !== 'OPEN') throw conflict('DARE_CLOSED', 'This challenge is no longer open')
 
       const existing = await ctx.db.dareAttempt.findUnique({
         where: { dareId_userId: { dareId: dare.id, userId: user.id } },
@@ -150,7 +132,7 @@ export function attemptRoutes(r: Router) {
   r.route({
     method: 'GET',
     url: '/attempts/:id',
-    summary: 'An attempt and its processing status (yours, one in your feed, or on a dare you gave)',
+    summary: 'An attempt and its processing status (yours, one in your feed, or a posted clip you can see)',
     auth: 'adult',
     params: idParamSchema,
     response: attemptSchema,
@@ -192,45 +174,6 @@ export function attemptRoutes(r: Router) {
           if (moved.count === 1) await tx.dareAttempt.updateMany({ where: { id: attempt.id, status: 'UPLOADING' }, data: { status: 'PROCESSING' } })
         })
       }
-      return toAttempt(ctx, await loadAttempt(ctx, user, params.id))
-    },
-  })
-
-  r.route({
-    method: 'POST',
-    url: '/attempts/:id/confirm',
-    summary: 'Dare-giver confirms a group-dare clip',
-    auth: 'adult',
-    limits: [{ name: 'attempt-decide-user', max: 200, windowSec: 3600, by: 'user' }],
-    params: idParamSchema,
-    response: attemptSchema,
-    async handler({ ctx, user, params }) {
-      await loadDecidable(ctx, user, params.id)
-      const { count } = await ctx.db.dareAttempt.updateMany({
-        where: { id: params.id, status: 'PENDING_CONFIRMATION', dare: { giverId: user.id } },
-        data: { status: 'CONFIRMED', decidedAt: ctx.now(), decisionReason: null },
-      })
-      if (count === 0) throw conflict('INVALID_STATE', 'This clip is not waiting for confirmation')
-      return toAttempt(ctx, await loadAttempt(ctx, user, params.id))
-    },
-  })
-
-  r.route({
-    method: 'POST',
-    url: '/attempts/:id/dispute',
-    summary: 'Dare-giver disputes a group-dare clip (hides it from feeds; the completer can appeal in a later step)',
-    auth: 'adult',
-    limits: [{ name: 'attempt-decide-user', max: 200, windowSec: 3600, by: 'user' }],
-    params: idParamSchema,
-    body: disputeAttemptRequestSchema,
-    response: attemptSchema,
-    async handler({ ctx, user, params, body }) {
-      await loadDecidable(ctx, user, params.id)
-      const { count } = await ctx.db.dareAttempt.updateMany({
-        where: { id: params.id, status: 'PENDING_CONFIRMATION', dare: { giverId: user.id } },
-        data: { status: 'DISPUTED', decidedAt: ctx.now(), decisionReason: body.reason },
-      })
-      if (count === 0) throw conflict('INVALID_STATE', 'This clip is not waiting for confirmation')
       return toAttempt(ctx, await loadAttempt(ctx, user, params.id))
     },
   })

@@ -80,7 +80,7 @@ export async function openJuryCase(ctx: AppContext, attemptId: string, openedByI
   })
   if (!attempt) throw notFound()
   if (attempt.hiddenAt || attempt.dare.hiddenAt) throw conflict('INVALID_STATE', 'Hidden content cannot go to a jury')
-  if (attempt.clip?.status !== 'READY' || !['PENDING_CONFIRMATION', 'CONFIRMED', 'DISPUTED'].includes(attempt.status)) {
+  if (attempt.clip?.status !== 'READY' || !['POSTED', 'REMOVED'].includes(attempt.status)) {
     throw conflict('INVALID_STATE', 'Only posted clips can go to a jury')
   }
   // An expired case that never got all its votes must not block a new one: settle it first.
@@ -209,13 +209,13 @@ export async function closeJuryCase(ctx: AppContext, caseId: string): Promise<'V
 
     if (outcome === 'REJECTED') {
       await tx.dareAttempt.updateMany({
-        where: { id: c.attemptId, status: { in: ['PENDING_CONFIRMATION', 'CONFIRMED'] } },
-        data: { status: 'DISPUTED', decidedAt: now, decisionReason: 'JURY' },
+        where: { id: c.attemptId, status: 'POSTED' },
+        data: { status: 'REMOVED', decidedAt: now, decisionReason: 'JURY' },
       })
     } else {
       await tx.dareAttempt.updateMany({
-        where: { id: c.attemptId, status: { in: ['PENDING_CONFIRMATION', 'DISPUTED'] } },
-        data: { status: 'CONFIRMED', decidedAt: now, decisionReason: null },
+        where: { id: c.attemptId, status: 'REMOVED' },
+        data: { status: 'POSTED', decidedAt: now, decisionReason: null },
       })
     }
 

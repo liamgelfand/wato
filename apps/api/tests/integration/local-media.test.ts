@@ -27,7 +27,7 @@ async function startAttempt() {
   const player = await makeUser(t)
   await t.db.friendship.create({ data: { requesterId: giver.id, addresseeId: player.id, status: 'ACCEPTED' } })
   const dare = await call(giver, 'POST', '/dares', {
-    target: { type: 'USER', userId: player.id },
+    invite: { type: 'USER', userId: player.id },
     title: 'Sing the menu',
     description: 'Sing a dining hall menu like an opera star.',
     category: 'FUNNY',
@@ -70,7 +70,7 @@ describe('MEDIA_PROVIDER=local upload pipeline', () => {
     )
 
     const done = (await call(player, 'GET', `/attempts/${started.attempt.id}`)).json()
-    expect(done).toMatchObject({ status: 'CONFIRMED', clip: { status: 'READY', durationSec: 20 } })
+    expect(done).toMatchObject({ status: 'POSTED', clip: { status: 'READY', durationSec: 20 } })
     expect(done.clip.playback.hlsUrl).toMatch(new RegExp(`^${ORIGIN}/local-media/videos/[0-9a-f]+\\.mp4$`))
 
     const ranged = await t.app.inject({ method: 'GET', url: local(done.clip.playback.hlsUrl), headers: { range: 'bytes=0-9' } })

@@ -167,7 +167,7 @@ export function safetyRoutes(r: Router) {
         select: { id: true, status: true, hiddenAt: true },
       })
       if (!attempt || attempt.hiddenAt) throw notFound()
-      if (attempt.status !== 'DISPUTED') throw conflict('INVALID_STATE', 'Only disputed clips can be appealed')
+      if (attempt.status !== 'REMOVED') throw conflict('INVALID_STATE', 'Only removed clips can be appealed')
       try {
         return toAppeal(
           await ctx.db.appeal.create({ data: { userId: user.id, kind: 'DISPUTE', attemptId: attempt.id, message: body.message } }),

@@ -51,7 +51,6 @@ export async function applyVideoEvent(ctx: AppContext, event: VideoEvent): Promi
   if (screen.verdict === 'BLOCK') return fail('REJECTED', 'SCREEN_BLOCKED')
 
   const now = ctx.now()
-  const { dare } = clip.attempt
   const held = screen.verdict === 'REVIEW'
   await ctx.db.$transaction(async (tx) => {
     const moved = await tx.clip.updateMany({
@@ -59,14 +58,11 @@ export async function applyVideoEvent(ctx: AppContext, event: VideoEvent): Promi
       data: { status: 'READY', durationSec: duration, readyAt: now, failureCode: null },
     })
     if (moved.count === 0) return
-    // Direct dares need no confirmation; group dares wait for the dare-giver.
-    const direct = dare.groupId === null
     await tx.dareAttempt.update({
       where: { id: clip.attemptId },
-      data: { status: direct ? 'CONFIRMED' : 'PENDING_CONFIRMATION', postedAt: now },
+      data: { status: 'POSTED', postedAt: now },
     })
     if (held) await placeHold(tx, 'CLIP', clip.attemptId, 'SCREENING', now)
-    if (direct) await tx.dare.updateMany({ where: { id: dare.id, status: 'OPEN' }, data: { status: 'COMPLETED' } })
   })
   if (held) {
     await raiseSystemReport(ctx, { targetType: 'CLIP', targetId: clip.attemptId, ownerId: clip.attempt.userId, reason: 'OTHER', labels: screen.labels })

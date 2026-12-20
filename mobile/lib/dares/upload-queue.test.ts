@@ -50,7 +50,7 @@ function harness(over: Overrides = {}) {
     },
     getAttempt: async () => {
       calls.push('poll')
-      return attempt('READY', 'CONFIRMED')
+      return attempt('READY', 'POSTED')
     },
     sleep: async (ms) => {
       sleeps.push(ms)
@@ -185,7 +185,7 @@ describe('upload queue', () => {
   it('keeps polling while processing, then settles', async () => {
     let polls = 0
     const h = harness({
-      getAttempt: async () => (++polls < 3 ? attempt('PROCESSING') : attempt('READY', 'CONFIRMED')),
+      getAttempt: async () => (++polls < 3 ? attempt('PROCESSING') : attempt('READY', 'POSTED')),
     })
     h.queue.enqueue('dare_1', 'file:///clip.mp4')
     await h.queue.idle()
@@ -286,7 +286,7 @@ describe('retry only trusts what the server confirmed', () => {
     const h = harness({
       getAttempt: async () => {
         if (polls++ < 3) throw net()
-        return attempt('READY', 'CONFIRMED')
+        return attempt('READY', 'POSTED')
       },
     })
     h.queue.enqueue('dare_1', 'file:///clip.mp4')

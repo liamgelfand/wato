@@ -86,6 +86,7 @@ enum NotificationType {
   TEAM_INVITE
   MESSAGE
   ACHIEVEMENT
+  CHALLENGE_INVITE
 }
 
 enum TeamRole {
@@ -739,7 +740,6 @@ enum DareCategory {
 
 enum DareStatus {
   OPEN
-  COMPLETED
   CANCELED
 }
 
@@ -751,9 +751,10 @@ enum DareResponseType {
 enum DareAttemptStatus {
   UPLOADING
   PROCESSING
-  PENDING_CONFIRMATION
-  CONFIRMED
-  DISPUTED
+  /// Clip is ready and visible; no giver approval is involved.
+  POSTED
+  /// Taken down by moderation (jury or moderator); the author can appeal.
+  REMOVED
   FAILED
 }
 
@@ -765,7 +766,7 @@ enum ClipStatus {
   REJECTED
 }
 
-/// A dare from one user to a friend (targetUserId) or to a whole group (groupId). Expiry is derived from expiresAt.
+/// An open challenge: any eligible user can attempt it. targetUserId/groupId are an optional invite (notified, never a gate). Expiry is derived from expiresAt.
 model Dare {
   id           String       @id @default(cuid())
   giverId      String
@@ -816,7 +817,7 @@ model DareAttempt {
   /// Set when the clip is ready and the attempt becomes visible in feeds.
   postedAt       DateTime?
   decidedAt      DateTime?
-  /// Reason code when the dare-giver disputes the clip.
+  /// Reason code for a moderation outcome (e.g. JURY).
   decisionReason String?           @db.VarChar(40)
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
