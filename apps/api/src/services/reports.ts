@@ -48,7 +48,7 @@ async function reportableTarget(ctx: AppContext, user: AuthUser, type: SafetyTar
     if (message.senderId === user.id) throw badRequest('INVALID_TARGET', 'You cannot report your own content')
     return { type, id, ownerId: message.senderId, hidden: false }
   }
-  const visible = await postedAttemptsWhere(ctx.db, user.id, { scope: 'all', ignoreMutes: true })
+  const visible = await postedAttemptsWhere(ctx.db, user.id, { scope: 'public', ignoreMutes: true })
   const attempt = await ctx.db.dareAttempt.findFirst({ where: { AND: [visible, { id }] }, select: { userId: true } })
   if (!attempt) throw notFound()
   if (attempt.userId === user.id) throw badRequest('INVALID_TARGET', 'You cannot report your own content')

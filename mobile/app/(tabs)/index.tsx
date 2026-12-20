@@ -59,7 +59,6 @@ export default function FeedScreen() {
   const { handlers, sheets } = useClipActions({
     myUserId: me.id,
     onRemoved: (id) => controller.remove(id),
-    onUpdated: (a) => controller.update(a.id, () => a),
   })
 
   useEffect(() => {
@@ -133,8 +132,6 @@ export default function FeedScreen() {
               onComments={openComments}
               onShare={handlers.onShare}
               onMore={handlers.onMore}
-              onConfirm={item.dare.giver.id === me.id ? handlers.onConfirm : undefined}
-              onDispute={item.dare.giver.id === me.id ? handlers.onDispute : undefined}
               topInset={insets.top}
               bottomInset={tabBarInset(insets.bottom)}
             />

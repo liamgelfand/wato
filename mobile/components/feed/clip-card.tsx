@@ -61,8 +61,6 @@ export type ClipCardProps = {
   onShare?: (a: Attempt) => void
   onMore?: (a: Attempt) => void
   /** Group-dare clips awaiting the dare-giver's call; only passed when the viewer is the giver. */
-  onConfirm?: (a: Attempt) => void
-  onDispute?: (a: Attempt) => void
   /** Shows a close button (detail view). */
   onClose?: () => void
   bottomInset?: number
@@ -167,8 +165,6 @@ function ClipCardBase({
   onComments,
   onShare,
   onMore,
-  onConfirm,
-  onDispute,
   onClose,
   bottomInset = 0,
   topInset = 0,
@@ -189,7 +185,6 @@ function ClipCardBase({
   const like = useLikeClip(attempt.id)
   const playback = attempt.clip.playback
   const name = attempt.user.displayName || attempt.user.username
-  const giverName = attempt.dare.giver.displayName || attempt.dare.giver.username
   const poster = playback?.posterUrl ?? playback?.thumbnailUrl ?? null
   const muteVisible = g.paused || revealed
 
@@ -346,16 +341,6 @@ function ClipCardBase({
 
       <View style={[styles.bottom, { paddingBottom: bottomInset + spacing.md }]} pointerEvents="box-none">
         <View style={styles.meta} pointerEvents="box-none">
-          {attempt.status === 'PENDING_CONFIRMATION' ? (
-            <View style={styles.pending} accessible accessibilityLabel={`Not confirmed yet. Dare from ${giverName}`}>
-              <Text variant="caption" tone="onVideo">
-                Not confirmed yet
-              </Text>
-              <Text variant="caption" tone="onVideo" style={styles.pendingGiver} numberOfLines={1}>
-                Dare from {giverName}
-              </Text>
-            </View>
-          ) : null}
           <Pressable accessibilityLabel={`Open clip: ${attempt.dare.title}`} scaleTo={0.99} onPress={() => onOpenDetail?.(attempt)} style={styles.metaTap}>
             <Text variant="title" tone="onVideo" style={styles.dare} numberOfLines={3}>
               {attempt.dare.title}
@@ -367,12 +352,6 @@ function ClipCardBase({
               </Text>
             </View>
           </Pressable>
-          {onConfirm && onDispute && attempt.status === 'PENDING_CONFIRMATION' ? (
-            <View style={styles.giverActions}>
-              <Button label="Confirm" icon="checkmark" onPress={() => onConfirm(attempt)} />
-              <Button label="Dispute" variant="secondary" onPress={() => onDispute(attempt)} />
-            </View>
-          ) : null}
         </View>
 
         <View style={styles.rail}>
@@ -418,13 +397,10 @@ const styles = StyleSheet.create({
   heart: { position: 'absolute', width: 96, height: 96, alignItems: 'center', justifyContent: 'center' },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingLeft: spacing.md, paddingRight: spacing.sm, flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm },
   meta: { flex: 1, gap: spacing.sm },
-  pending: { alignSelf: 'flex-start', paddingHorizontal: spacing.sm + 2, minHeight: 28, paddingVertical: spacing.xs, justifyContent: 'center', borderRadius: radii.md, backgroundColor: 'rgba(0,0,0,0.45)' },
-  pendingGiver: { fontSize: 11, opacity: 0.8 },
   metaTap: { gap: spacing.sm + 2, paddingBottom: spacing.xs },
   dare: { textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 8, textShadowOffset: { width: 0, height: 1 } },
   author: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   authorName: { flexShrink: 1 },
-  giverActions: { flexDirection: 'row', gap: spacing.sm },
   rail: { alignItems: 'center', gap: spacing.xs },
   railButton: { minWidth: MIN_TOUCH + 4, minHeight: MIN_TOUCH + 12, alignItems: 'center', justifyContent: 'center', gap: 2 },
   shadow: { textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },

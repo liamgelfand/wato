@@ -62,7 +62,7 @@ async function seedClip(author: TestUser, groupId: string) {
       expiresAt: new Date(Date.now() + 86_400_000),
     },
   })
-  const attempt = await t.db.dareAttempt.create({ data: { dareId: dare.id, userId: author.id, status: 'PENDING_CONFIRMATION', postedAt: new Date() } })
+  const attempt = await t.db.dareAttempt.create({ data: { dareId: dare.id, userId: author.id, status: 'POSTED', postedAt: new Date() } })
   await t.db.clip.create({ data: { attemptId: attempt.id, streamUid: `fake-${uid()}`, status: 'READY', uploadExpiresAt: new Date(), durationSec: 10, readyAt: new Date() } })
   return attempt.id
 }
@@ -101,8 +101,9 @@ describe('reactions', () => {
   })
 
   it('answers 401 without a token and 404 to people who cannot see the clip', async () => {
-    const { members, clipId } = await scene(1)
+    const { author, members, clipId } = await scene(1)
     const stranger = await makeUser(t)
+    await t.db.block.create({ data: { blockerId: stranger.id, blockedId: author.id } }) // blocked either way, so the clip is not visible
     expect((await call(null, 'GET', `/attempts/${clipId}/reactions`)).statusCode).toBe(401)
     for (const [method, url, payload] of [
       ['GET', `/attempts/${clipId}/reactions`, undefined],
@@ -183,9 +184,10 @@ describe('comments', () => {
     expect((await comment(b, clipId, 'two\nlines')).statusCode).toBe(201)
   })
 
-  it('authorizes: strangers get 404, anonymous gets 401', async () => {
-    const { clipId } = await scene(1)
+  it('authorizes: people blocked from the author get 404, anonymous gets 401', async () => {
+    const { author, clipId } = await scene(1)
     const stranger = await makeUser(t)
+    await t.db.block.create({ data: { blockerId: stranger.id, blockedId: author.id } }) // blocked either way, so the clip is not visible
     expect((await call(null, 'GET', `/attempts/${clipId}/comments`)).statusCode).toBe(401)
     expect((await call(stranger, 'GET', `/attempts/${clipId}/comments`)).statusCode).toBe(404)
     expect((await comment(stranger, clipId)).statusCode).toBe(404)
@@ -254,9 +256,10 @@ describe('comments', () => {
 
 describe('reporting and moderation of comments', () => {
   it('reports a visible comment once, never your own, never one you cannot see', async () => {
-    const { members, clipId } = await scene(2)
+    const { author, members, clipId } = await scene(2)
     const [a, b] = members as [TestUser, TestUser]
     const stranger = await makeUser(t)
+    await t.db.block.create({ data: { blockerId: stranger.id, blockedId: author.id } }) // blocked either way, so the clip is not visible
     const id = (await comment(a, clipId, 'rude')).json().id as string
     const report = (u: TestUser) => call(u, 'POST', '/reports', { targetType: 'COMMENT', targetId: id, reason: 'HARASSMENT' })
     expect((await report(a)).statusCode).toBe(400)
@@ -627,8 +630,9 @@ describe('realtime delivery', () => {
   })
 
   it('refuses subscriptions to clips the viewer cannot see, with a uniform error', async () => {
-    const { clipId } = await scene(1)
+    const { author, clipId } = await scene(1)
     const stranger = await makeUser(t)
+    await t.db.block.create({ data: { blockerId: stranger.id, blockedId: author.id } }) // blocked either way, so the clip is not visible
     const sock = await Sock.authed(stranger)
     sock.send({ type: 'subscribe', attemptId: clipId })
     expect((await sock.next('error')).code).toBe('NOT_FOUND')
@@ -726,7 +730,7 @@ describe('realtime delivery', () => {
     const sb = await Sock.authed(b)
     await sa.subscribe(clipId)
     await sb.subscribe(clipId)
-    await t.db.groupMember.deleteMany({ where: { userId: a.id } })
+    await t.db.block.create({ data: { blockerId: a.id, blockedId: author.id } })
     await t.db.mobileRefreshToken.updateMany({ where: { userId: b.id }, data: { revokedAt: new Date() } })
     await t.app.realtime.sweep()
     expect(await sb.closed).toBe(4440)

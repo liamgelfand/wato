@@ -30,7 +30,8 @@ export type DareTemplate = z.infer<typeof dareTemplateSchema>
 export const dareTemplateListSchema = z.object({ items: z.array(dareTemplateSchema) })
 export const dareTemplateQuerySchema = z.object({ category: dareCategorySchema.optional() })
 
-const dareTargetSchema = z.discriminatedUnion('type', [
+/** An optional invite: the person or group is notified, but anyone eligible can attempt the challenge. */
+const dareInviteSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('USER'), userId: z.string().min(1).max(64) }),
   z.object({ type: z.literal('GROUP'), groupId: z.string().min(1).max(64) }),
 ])
@@ -41,10 +42,10 @@ const customContentSchema = z.object({
   category: dareCategorySchema,
 })
 
-/** Either a template id (the server fills in the text) or custom content. Both go through the dare policy. */
+/** Open challenge: either a template id (the server fills in the text) or custom content. Both go through the dare policy. */
 export const createDareRequestSchema = z
   .object({
-    target: dareTargetSchema,
+    invite: dareInviteSchema.optional(),
     expiresInHours: z.number().int().min(MIN_DARE_HOURS).max(MAX_DARE_HOURS).default(DEFAULT_DARE_HOURS),
   })
   .and(
@@ -56,25 +57,30 @@ export const createDareRequestSchema = z
 export type CreateDareRequest = z.input<typeof createDareRequestSchema>
 
 /** EXPIRED is derived from `expiresAt`; it is never stored. */
-export const dareStateSchema = z.enum(['OPEN', 'EXPIRED', 'COMPLETED', 'CANCELED'])
+export const dareStateSchema = z.enum(['OPEN', 'EXPIRED', 'CANCELED'])
 export const dareResponseSchema = z.enum(['ACCEPTED', 'DECLINED'])
 
 export const dareSchema = z.object({
   id: z.string(),
   giver: publicUserSchema,
-  target: z.discriminatedUnion('type', [
-    z.object({ type: z.literal('USER'), user: publicUserSchema }),
-    z.object({ type: z.literal('GROUP'), group: z.object({ id: z.string(), name: z.string() }) }),
-  ]),
+  /** Who was invited, if anyone. Never limits who can attempt. */
+  invite: z
+    .discriminatedUnion('type', [
+      z.object({ type: z.literal('USER'), user: publicUserSchema }),
+      z.object({ type: z.literal('GROUP'), group: z.object({ id: z.string(), name: z.string() }) }),
+    ])
+    .nullable(),
   title: z.string(),
   description: z.string(),
   category: dareCategorySchema,
   templateId: z.string().nullable(),
   state: dareStateSchema,
   expiresAt: z.iso.datetime(),
+  /** Attempts with a posted clip. */
+  attemptCount: z.number().int(),
   /** The caller's own private response. Declines are never shown to anyone else. */
   myResponse: dareResponseSchema.nullable(),
-  /** Only the giver of a direct dare sees the target's answer; never shown for group dares or to anyone else. */
+  /** Only the giver of a direct invite sees the invitee's answer; never shown for group invites or to anyone else. */
   targetResponse: dareResponseSchema.nullable(),
   /** The caller's own attempt on this dare, if any. */
   myAttemptId: z.string().nullable(),
@@ -84,7 +90,8 @@ export type Dare = z.infer<typeof dareSchema>
 export const darePageSchema = pageSchema(dareSchema)
 
 export const dareListQuerySchema = paginationQuerySchema.extend({
-  role: z.enum(['received', 'sent']).default('received'),
+  /** `received`: invited to; `sent`: you gave; `open`: every open challenge. */
+  role: z.enum(['received', 'sent', 'open']).default('received'),
   /** `active`: open, unexpired and not declined by you. */
   state: z.enum(['active', 'all']).default('active'),
 })
@@ -92,9 +99,10 @@ export const dareListQuerySchema = paginationQuerySchema.extend({
 export const attemptStatusSchema = z.enum([
   'UPLOADING',
   'PROCESSING',
-  'PENDING_CONFIRMATION',
-  'CONFIRMED',
-  'DISPUTED',
+  /** Clip is ready and visible; no giver approval. */
+  'POSTED',
+  /** Taken down by moderation. */
+  'REMOVED',
   'FAILED',
 ])
 export const clipStatusSchema = z.enum(['AWAITING_UPLOAD', 'PROCESSING', 'READY', 'FAILED', 'REJECTED'])
@@ -148,10 +156,6 @@ export const createdAttemptSchema = z.object({
     poster: uploadTargetSchema.nullable(),
     maxDurationSeconds: z.number().int(),
   }),
-})
-
-export const disputeAttemptRequestSchema = z.object({
-  reason: z.enum(['NOT_THE_DARE', 'UNSAFE', 'NOT_VISIBLE', 'OTHER']),
 })
 
 export const feedQuerySchema = paginationQuerySchema.extend({

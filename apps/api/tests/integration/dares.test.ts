@@ -35,13 +35,13 @@ async function makeGroup(owner: TestUser, members: TestUser[] = []) {
 const custom = { title: 'Sing the menu', description: 'Sing a dining hall menu like an opera star.', category: 'FUNNY' }
 
 async function dareFriend(giver: TestUser, target: TestUser, extra: Record<string, unknown> = {}) {
-  const res = await call(giver, 'POST', '/dares', { target: { type: 'USER', userId: target.id }, ...custom, ...extra })
+  const res = await call(giver, 'POST', '/dares', { invite: { type: 'USER', userId: target.id }, ...custom, ...extra })
   expect(res.statusCode, res.body).toBe(201)
   return res.json() as { id: string; state: string; myResponse: string | null; targetResponse: string | null }
 }
 
 async function dareGroup(giver: TestUser, groupId: string, extra: Record<string, unknown> = {}) {
-  const res = await call(giver, 'POST', '/dares', { target: { type: 'GROUP', groupId }, ...custom, ...extra })
+  const res = await call(giver, 'POST', '/dares', { invite: { type: 'GROUP', groupId }, ...custom, ...extra })
   expect(res.statusCode, res.body).toBe(201)
   return res.json() as { id: string }
 }
@@ -90,7 +90,7 @@ describe('creating dares', () => {
     expect(dare).toMatchObject({ state: 'OPEN', myResponse: null })
 
     const tpl = (await call(a, 'GET', '/dares/templates?category=FOOD')).json().items[0]
-    const res = await call(a, 'POST', '/dares', { target: { type: 'USER', userId: b.id }, templateId: tpl.id, expiresInHours: 2 })
+    const res = await call(a, 'POST', '/dares', { invite: { type: 'USER', userId: b.id }, templateId: tpl.id, expiresInHours: 2 })
     expect(res.statusCode, res.body).toBe(201)
     expect(res.json()).toMatchObject({ title: tpl.title, templateId: tpl.id, category: 'FOOD' })
   })
@@ -101,7 +101,7 @@ describe('creating dares', () => {
     expect(all.length).toBeGreaterThan(20)
     const b = await makeUser(t)
     await befriend(a, b)
-    const res = await call(a, 'POST', '/dares', { target: { type: 'USER', userId: b.id }, templateId: 'nope' })
+    const res = await call(a, 'POST', '/dares', { invite: { type: 'USER', userId: b.id }, templateId: 'nope' })
     expect(res.json().error.code).toBe('UNKNOWN_TEMPLATE')
   })
 
@@ -110,7 +110,7 @@ describe('creating dares', () => {
     const b = await makeUser(t)
     await befriend(a, b)
     const res = await call(a, 'POST', '/dares', {
-      target: { type: 'USER', userId: b.id },
+      invite: { type: 'USER', userId: b.id },
       title: 'Chug a beer',
       description: 'Then steal a bike from the quad.',
       category: 'FUNNY',
@@ -128,7 +128,7 @@ describe('creating dares', () => {
     const stranger = await makeUser(t)
     const friend = await makeUser(t)
     await befriend(a, friend)
-    const target = (id: string) => call(a, 'POST', '/dares', { target: { type: 'USER', userId: id }, ...custom })
+    const target = (id: string) => call(a, 'POST', '/dares', { invite: { type: 'USER', userId: id }, ...custom })
     expect((await target(stranger.id)).statusCode).toBe(404)
     expect((await target('missing-user')).statusCode).toBe(404)
     expect((await target(a.id)).statusCode).toBe(400)
@@ -136,13 +136,13 @@ describe('creating dares', () => {
     expect((await target(friend.id)).statusCode).toBe(404)
 
     const otherGroup = await makeGroup(stranger)
-    expect((await call(a, 'POST', '/dares', { target: { type: 'GROUP', groupId: otherGroup }, ...custom })).statusCode).toBe(404)
+    expect((await call(a, 'POST', '/dares', { invite: { type: 'GROUP', groupId: otherGroup }, ...custom })).statusCode).toBe(404)
   })
 
   it('validates input and requires an adult account', async () => {
     const a = await makeUser(t)
-    expect((await call(a, 'POST', '/dares', { target: { type: 'USER', userId: 'x' } })).statusCode).toBe(400)
-    expect((await call(a, 'POST', '/dares', { target: { type: 'USER', userId: 'x' }, ...custom, expiresInHours: 9999 })).statusCode).toBe(400)
+    expect((await call(a, 'POST', '/dares', { invite: { type: 'USER', userId: 'x' } })).statusCode).toBe(400)
+    expect((await call(a, 'POST', '/dares', { invite: { type: 'USER', userId: 'x' }, ...custom, expiresInHours: 9999 })).statusCode).toBe(400)
     expect((await call(null, 'POST', '/dares', {})).statusCode).toBe(401)
     const minor = await makeUser(t, { adult: false })
     expect((await call(minor, 'GET', '/dares')).json().error.code).toBe('AGE_CONFIRMATION_REQUIRED')
@@ -153,7 +153,7 @@ describe('creating dares', () => {
     const b = await makeUser(t)
     await befriend(a, b)
     for (let i = 0; i < 5; i++) await dareFriend(a, b)
-    const res = await call(a, 'POST', '/dares', { target: { type: 'USER', userId: b.id }, ...custom })
+    const res = await call(a, 'POST', '/dares', { invite: { type: 'USER', userId: b.id }, ...custom })
     expect(res.statusCode).toBe(429)
   })
 })
@@ -176,7 +176,7 @@ describe('receiving, accepting, declining and expiry', () => {
     expect((await call(b, 'GET', '/dares?cursor=garbage')).statusCode).toBe(400)
   })
 
-  it('lists received and sent dares and shows one only to its parties', async () => {
+  it('lists received and sent challenges; any eligible user can open one', async () => {
     const a = await makeUser(t)
     const b = await makeUser(t)
     const c = await makeUser(t)
@@ -186,7 +186,9 @@ describe('receiving, accepting, declining and expiry', () => {
     expect((await call(a, 'GET', '/dares?role=sent')).json().items.map((d: { id: string }) => d.id)).toContain(dare.id)
     expect((await call(a, 'GET', '/dares')).json().items).toHaveLength(0)
     expect((await call(b, 'GET', `/dares/${dare.id}`)).statusCode).toBe(200)
-    expect((await call(c, 'GET', `/dares/${dare.id}`)).statusCode).toBe(404)
+    expect((await call(c, 'GET', `/dares/${dare.id}`)).statusCode).toBe(200)
+    expect((await call(c, 'GET', '/dares')).json().items).toHaveLength(0)
+    expect((await call(c, 'GET', '/dares?role=open')).json().items.map((d: { id: string }) => d.id)).toContain(dare.id)
   })
 
   it('declining is private: no penalty, hidden from the active list, the giver sees it, reversible', async () => {
@@ -255,7 +257,7 @@ describe('receiving, accepting, declining and expiry', () => {
     expect((await call(b, 'GET', '/dares')).json().items).toHaveLength(0)
   })
 
-  it('delivers group dares to members only and keeps them open for several completers', async () => {
+  it('delivers group invites to members, while the challenge itself stays open to everyone', async () => {
     const owner = await makeUser(t)
     const m1 = await makeUser(t)
     const m2 = await makeUser(t)
@@ -263,7 +265,9 @@ describe('receiving, accepting, declining and expiry', () => {
     const gid = await makeGroup(owner, [m1, m2])
     const dare = await dareGroup(owner, gid)
     expect((await call(m1, 'GET', '/dares')).json().items.map((d: { id: string }) => d.id)).toContain(dare.id)
-    expect((await call(outsider, 'GET', `/dares/${dare.id}`)).statusCode).toBe(404)
+    expect((await call(outsider, 'GET', `/dares/${dare.id}`)).statusCode).toBe(200)
+    expect((await call(outsider, 'GET', '/dares')).json().items).toHaveLength(0)
+    expect((await call(outsider, 'POST', `/dares/${dare.id}/accept`)).statusCode).toBe(404)
     expect((await call(owner, 'POST', `/dares/${dare.id}/accept`)).statusCode).toBe(404)
     // One member declining does not affect another, and the giver does not learn who declined.
     await call(m1, 'POST', `/dares/${dare.id}/decline`)
@@ -273,7 +277,7 @@ describe('receiving, accepting, declining and expiry', () => {
 })
 
 describe('attempts, clips and the video pipeline', () => {
-  it('walks upload, processing and ready for a direct dare, which needs no confirmation', async () => {
+  it('walks upload, processing and ready; the clip posts without anyone confirming it', async () => {
     const a = await makeUser(t)
     const b = await makeUser(t)
     await befriend(a, b)
@@ -294,11 +298,11 @@ describe('attempts, clips and the video pipeline', () => {
 
     expect((await ready(await uidOf(started.attempt.id), 25.5)).statusCode).toBe(204)
     const done = (await call(b, 'GET', `/attempts/${started.attempt.id}`)).json()
-    expect(done).toMatchObject({ status: 'CONFIRMED', clip: { status: 'READY', durationSec: 25.5 } })
+    expect(done).toMatchObject({ status: 'POSTED', clip: { status: 'READY', durationSec: 25.5 } })
     expect(done.clip.playback.hlsUrl).toContain('fake-stream.invalid')
     expect(done.clip.playback.posterUrl).toContain('posters/')
     expect((await call(a, 'GET', `/attempts/${started.attempt.id}`)).statusCode).toBe(200)
-    expect((await call(a, 'GET', `/dares/${dare.id}`)).json().state).toBe('COMPLETED')
+    expect((await call(a, 'GET', `/dares/${dare.id}`)).json()).toMatchObject({ state: 'OPEN', attemptCount: 1 })
     expect((await call(b, 'GET', `/dares/${dare.id}`)).json().myAttemptId).toBe(started.attempt.id)
   })
 
@@ -325,13 +329,10 @@ describe('attempts, clips and the video pipeline', () => {
     expect((await call(b, 'POST', `/dares/${dare.id}/attempts`, { poster: { contentType: 'text/html', bytes: 5 } })).statusCode).toBe(400)
     expect((await call(b, 'POST', `/dares/${dare.id}/attempts`, { poster: { contentType: 'image/jpeg', bytes: 10_000_000 } })).statusCode).toBe(400)
     await postClip(b, dare.id)
-    // A completed direct dare is closed; a group dare stays open but allows one attempt per member.
-    expect((await call(b, 'POST', `/dares/${dare.id}/attempts`, {})).json().error.code).toBe('DARE_CLOSED')
-    const gid = await makeGroup(a, [b])
-    const groupDare = await dareGroup(a, gid)
-    await postClip(b, groupDare.id)
-    expect((await call(b, 'POST', `/dares/${groupDare.id}/attempts`, {})).json().error.code).toBe('ALREADY_ATTEMPTED')
-    expect((await call(a, 'POST', `/dares/${dare.id}/attempts`, {})).statusCode).toBe(404)
+    // One attempt per person; a posted clip does not close the challenge for others.
+    expect((await call(b, 'POST', `/dares/${dare.id}/attempts`, {})).json().error.code).toBe('ALREADY_ATTEMPTED')
+    const c = await makeUser(t)
+    expect((await call(c, 'POST', `/dares/${dare.id}/attempts`, {})).statusCode).toBe(201)
   })
 
   it('restarts an unfinished or failed attempt with a fresh upload slot', async () => {
@@ -379,7 +380,7 @@ describe('attempts, clips and the video pipeline', () => {
       const a = await makeUser(short)
       const b = await makeUser(short)
       await short.db.friendship.create({ data: { requesterId: a.id, addresseeId: b.id, status: 'ACCEPTED' } })
-      const dare = await short.app.inject({ method: 'POST', url: '/dares', headers: a.headers, payload: { target: { type: 'USER', userId: b.id }, ...custom } })
+      const dare = await short.app.inject({ method: 'POST', url: '/dares', headers: a.headers, payload: { invite: { type: 'USER', userId: b.id }, ...custom } })
       const res = await short.app.inject({ method: 'POST', url: `/dares/${dare.json().id}/attempts`, headers: b.headers, payload: {} })
       expect(res.json().upload.maxDurationSeconds).toBe(30)
     } finally {
@@ -407,7 +408,7 @@ describe('attempts, clips and the video pipeline', () => {
     // Replay (or a late error) cannot change a finished clip.
     expect((await webhook(payload)).statusCode).toBe(204)
     expect((await webhook({ uid: clipUid, status: { state: 'error' } })).statusCode).toBe(204)
-    expect((await call(b, 'GET', `/attempts/${attempt.id}`)).json()).toMatchObject({ status: 'CONFIRMED', clip: { status: 'READY' } })
+    expect((await call(b, 'GET', `/attempts/${attempt.id}`)).json()).toMatchObject({ status: 'POSTED', clip: { status: 'READY' } })
     expect((await webhook({ nope: true })).statusCode).toBe(400)
   })
 
@@ -441,52 +442,65 @@ describe('attempts, clips and the video pipeline', () => {
   })
 })
 
-describe('group dare confirmation', () => {
-  it('holds a group clip for the giver, who can confirm it once', async () => {
-    const owner = await makeUser(t)
-    const m = await makeUser(t)
+describe('open challenges', () => {
+  it('lets anyone eligible attempt a challenge, with or without an invite, and many people attempt the same one', async () => {
+    const giver = await makeUser(t)
+    const friend = await makeUser(t)
+    await befriend(giver, friend)
+    const stranger = await makeUser(t)
     const other = await makeUser(t)
-    const gid = await makeGroup(owner, [m, other])
-    const dare = await dareGroup(owner, gid)
-    const attemptId = await postClip(m, dare.id)
-    expect((await call(m, 'GET', `/attempts/${attemptId}`)).json().status).toBe('PENDING_CONFIRMATION')
-    expect((await call(owner, 'GET', `/dares/${dare.id}`)).json().state).toBe('OPEN')
-    // Only the giver decides; the completer and other members cannot.
-    for (const who of [m, other]) {
-      expect((await call(who, 'POST', `/attempts/${attemptId}/confirm`)).statusCode).toBe(404)
-      expect((await call(who, 'POST', `/attempts/${attemptId}/dispute`, { reason: 'OTHER' })).statusCode).toBe(404)
-    }
-    const confirmed = await call(owner, 'POST', `/attempts/${attemptId}/confirm`)
-    expect(confirmed.statusCode, confirmed.body).toBe(200)
-    expect(confirmed.json().status).toBe('CONFIRMED')
-    expect((await call(owner, 'POST', `/attempts/${attemptId}/confirm`)).json().error.code).toBe('INVALID_STATE')
-    expect((await call(owner, 'POST', `/attempts/${attemptId}/dispute`, { reason: 'OTHER' })).json().error.code).toBe('INVALID_STATE')
+    const openDare = await call(giver, 'POST', '/dares', { ...custom })
+    expect(openDare.statusCode, openDare.body).toBe(201)
+    expect(openDare.json().invite).toBeNull()
+    const id = openDare.json().id as string
+    const ids = [await postClip(friend, id), await postClip(stranger, id), await postClip(other, id)]
+    expect(new Set(ids).size).toBe(3)
+    expect((await call(other, 'GET', `/dares/${id}`)).json()).toMatchObject({ state: 'OPEN', attemptCount: 3 })
+    // A friend invite does not stop strangers: the invitee is just notified.
+    const invited = await dareFriend(giver, friend)
+    await postClip(stranger, invited.id)
+    expect(await t.db.dareAttempt.count({ where: { dareId: invited.id } })).toBe(1)
   })
 
-  it('lets the giver dispute, which pulls the clip from feeds but keeps it for the parties', async () => {
-    const owner = await makeUser(t)
-    const m = await makeUser(t)
-    const other = await makeUser(t)
-    const gid = await makeGroup(owner, [m, other])
-    const dare = await dareGroup(owner, gid)
-    const attemptId = await postClip(m, dare.id)
-    expect((await call(other, 'GET', '/feed')).json().items).toHaveLength(1)
-    expect((await call(owner, 'POST', `/attempts/${attemptId}/dispute`, { reason: 'bogus' })).statusCode).toBe(400)
-    const res = await call(owner, 'POST', `/attempts/${attemptId}/dispute`, { reason: 'NOT_THE_DARE' })
-    expect(res.json().status).toBe('DISPUTED')
-    expect((await call(other, 'GET', '/feed')).json().items).toHaveLength(0)
-    expect((await call(other, 'GET', `/attempts/${attemptId}`)).statusCode).toBe(404)
-    expect((await call(m, 'GET', `/attempts/${attemptId}`)).json().status).toBe('DISPUTED')
-    expect((await call(owner, 'GET', `/attempts/${attemptId}`)).statusCode).toBe(200)
-  })
-
-  it('does not let the giver decide direct-dare attempts', async () => {
+  it('posts the clip as soon as the media is ready, with no confirm or dispute step', async () => {
+    const giver = await makeUser(t)
     const a = await makeUser(t)
-    const b = await makeUser(t)
-    await befriend(a, b)
-    const dare = await dareFriend(a, b)
-    const attemptId = await postClip(b, dare.id)
-    expect((await call(a, 'POST', `/attempts/${attemptId}/confirm`)).statusCode).toBe(404)
+    const viewer = await makeUser(t)
+    const dare = (await call(giver, 'POST', '/dares', { ...custom })).json()
+    const { attempt } = await startAttempt(a, dare.id)
+    expect((await call(viewer, 'GET', `/attempts/${attempt.id}`)).statusCode).toBe(404)
+    expect((await ready(await uidOf(attempt.id))).statusCode).toBe(204)
+    const seen = await call(viewer, 'GET', `/attempts/${attempt.id}`)
+    expect(seen.statusCode).toBe(200)
+    expect(seen.json()).toMatchObject({ status: 'POSTED', clip: { status: 'READY' } })
+    expect(seen.json().postedAt).toBeTruthy()
+    for (const path of ['confirm', 'dispute']) {
+      expect((await call(giver, 'POST', `/attempts/${attempt.id}/${path}`, { reason: 'OTHER' })).statusCode).toBe(404)
+    }
+  })
+
+  it('notifies invitees and treats invites as optional', async () => {
+    const giver = await makeUser(t)
+    const friend = await makeUser(t)
+    const member = await makeUser(t)
+    await befriend(giver, friend)
+    const gid = await makeGroup(giver, [member])
+    expect((await call(giver, 'POST', '/dares', { ...custom })).statusCode).toBe(201)
+    expect(await t.db.notification.count({ where: { type: 'CHALLENGE_INVITE', userId: { in: [friend.id, member.id] } } })).toBe(0)
+    const direct = await dareFriend(giver, friend)
+    const group = await dareGroup(giver, gid)
+    expect(await t.db.notification.findFirstOrThrow({ where: { userId: friend.id, type: 'CHALLENGE_INVITE' } })).toMatchObject({ referenceId: direct.id })
+    expect(await t.db.notification.findFirstOrThrow({ where: { userId: member.id, type: 'CHALLENGE_INVITE' } })).toMatchObject({ referenceId: group.id })
+    expect(await t.db.notification.count({ where: { userId: giver.id, type: 'CHALLENGE_INVITE' } })).toBe(0)
+    // Inviting someone you cannot invite is still refused.
+    expect((await call(giver, 'POST', '/dares', { invite: { type: 'USER', userId: (await makeUser(t)).id }, ...custom })).statusCode).toBe(404)
+  })
+
+  it('still runs the dare policy on open challenges', async () => {
+    const giver = await makeUser(t)
+    const res = await call(giver, 'POST', '/dares', { title: 'Chug a beer', description: 'Then steal a bike from the quad.', category: 'FUNNY' })
+    expect(res.statusCode).toBe(422)
+    expect(res.json().error.code).toBe('DARE_POLICY_VIOLATION')
   })
 })
 

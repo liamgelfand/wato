@@ -22,8 +22,8 @@ describe('demo seed (no database)', () => {
     }
   })
 
-  it('keeps exactly one clip awaiting confirmation', () => {
-    const awaiting = DARES.flatMap((d) => d.attempts ?? []).filter((a) => a.kind === 'awaiting')
-    expect(awaiting).toHaveLength(1)
+  it('has open challenges with no invite, and challenges with several attempts', () => {
+    expect(DARES.filter((d) => !d.target && !d.group).length).toBeGreaterThanOrEqual(3)
+    expect(DARES.filter((d) => (d.attempts ?? []).length > 1).length).toBeGreaterThan(0)
   })
 })

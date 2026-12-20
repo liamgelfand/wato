@@ -76,7 +76,6 @@ export type CreateGroupInput = {
 }
 export type { CreateDareRequest, DareCategory, GroupRole }
 export type FeedScope = 'all' | 'friends' | 'groups'
-export type DisputeReason = 'NOT_THE_DARE' | 'UNSAFE' | 'NOT_VISIBLE' | 'OTHER'
 
 const seg = encodeURIComponent
 
@@ -175,9 +174,6 @@ export function createEndpoints(api: ApiClient) {
     attempts: {
       get: (id: string) => api.get(`/attempts/${seg(id)}`, { schema: attemptSchema }),
       uploaded: (id: string) => api.post(`/attempts/${seg(id)}/uploaded`, { schema: attemptSchema }),
-      confirm: (id: string) => api.post(`/attempts/${seg(id)}/confirm`, { schema: attemptSchema }),
-      dispute: (id: string, reason: DisputeReason) =>
-        api.post(`/attempts/${seg(id)}/dispute`, { body: { reason }, schema: attemptSchema }),
       remove: (id: string) => api.delete(`/attempts/${seg(id)}`),
     },
     reactions: {

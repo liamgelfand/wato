@@ -42,22 +42,23 @@ describe('demo seed against Postgres', () => {
     expect(after1).toMatchObject({ users: first.users, groups: first.groups, dares: DARES.length, attempts: first.attempts, clips: first.clips })
   })
 
-  it('covers every dare state with private responses and feed-visible clips', async () => {
+  it('covers every challenge state with private responses and feed-visible clips', async () => {
     const now = new Date()
     const demo = { giver: { email: { endsWith: `@${DEMO_EMAIL_DOMAIN}` } } }
     const pending = await db.dare.count({ where: { ...demo, status: 'OPEN', expiresAt: { gt: now }, responses: { none: {} }, attempts: { none: {} } } })
     const accepted = await db.dareResponse.count({ where: { response: 'ACCEPTED', dare: { ...demo, attempts: { none: {} } } } })
     const declined = await db.dareResponse.count({ where: { response: 'DECLINED', dare: demo } })
-    const completed = await db.dare.count({ where: { ...demo, status: 'COMPLETED' } })
+    const open = await db.dare.count({ where: { ...demo, targetUserId: null, groupId: null, status: 'OPEN', expiresAt: { gt: now } } })
+    const multi = (await db.dareAttempt.groupBy({ by: ['dareId'], where: { status: 'POSTED', dare: demo }, _count: true })).filter((g) => g._count > 1)
     const expired = await db.dare.count({ where: { ...demo, status: 'OPEN', expiresAt: { lte: now } } })
-    const awaiting = await db.dareAttempt.count({ where: { status: 'PENDING_CONFIRMATION', dare: demo } })
-    for (const n of [pending, accepted, declined, completed, expired, awaiting]) expect(n).toBeGreaterThan(0)
-    expect(await db.dareAttempt.count({ where: { status: 'DISPUTED', dare: demo } })).toBeGreaterThan(0)
+    const posted = await db.dareAttempt.count({ where: { status: 'POSTED', dare: demo } })
+    for (const n of [pending, accepted, declined, open, expired, posted, multi.length]) expect(n).toBeGreaterThan(0)
+    expect(await db.dareAttempt.count({ where: { status: 'REMOVED', dare: demo } })).toBeGreaterThan(0)
 
     const avery = await db.user.findUniqueOrThrow({ where: { email: `avery.demo@${DEMO_EMAIL_DOMAIN}` } })
     const feed = await db.dareAttempt.findMany({ where: await postedAttemptsWhere(db, avery.id, { scope: 'all' }) })
     expect(feed.length).toBeGreaterThanOrEqual(4)
-    expect(feed.every((a) => a.status !== 'DISPUTED')).toBe(true)
+    expect(feed.every((a) => a.status !== 'REMOVED')).toBe(true)
   })
 
   it('refuses in production without touching the database', async () => {

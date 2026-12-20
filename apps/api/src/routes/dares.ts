@@ -15,7 +15,7 @@ import { evaluateDarePolicy } from '../services/dare-policy.js'
 import { assertNotSuspended } from '../services/moderation.js'
 import { raiseSystemReport } from '../services/reports.js'
 import { findTemplate, listTemplates } from '../services/dare-templates.js'
-import { assertCanRespond, dareSelect, isActiveMember, loadVisibleDare, toDare } from '../services/dares.js'
+import { assertCanRespond, dareSelect, isActiveMember, loadVisibleDare, notifyInvitees, toDare } from '../services/dares.js'
 import { areFriends, blockedUserIds, isBlockedEitherWay, mutedUserIds } from '../services/social.js'
 
 const HOUR_MS = 3_600_000
@@ -36,7 +36,7 @@ export function dareRoutes(r: Router) {
   r.route({
     method: 'POST',
     url: '/dares',
-    summary: 'Dare a friend or a group (template or custom text; the dare policy is enforced)',
+    summary: 'Post an open challenge (template or custom text; the dare policy is enforced). Optionally invite a friend or group',
     auth: 'adult',
     limits: [
       { name: 'dare-create-user', max: 30, windowSec: 3600, by: 'user' },
@@ -45,9 +45,9 @@ export function dareRoutes(r: Router) {
     body: createDareRequestSchema,
     response: dareSchema,
     status: 201,
-    async handler({ ctx, user, body, limit }) {
+    async handler({ ctx, req, user, body, limit }) {
       assertNotSuspended(user, ctx.now())
-      const { target } = body
+      const { invite } = body
       const content =
         'templateId' in body
           ? (findTemplate(body.templateId) ?? (() => { throw badRequest('UNKNOWN_TEMPLATE', 'Unknown template') })())
@@ -69,26 +69,26 @@ ${content.description}` })
         throw new AppError(422, 'CONTENT_BLOCKED', 'This text is not allowed. Please reword it.')
       }
 
-      if (target.type === 'USER') {
+      if (invite?.type === 'USER') {
         // Strangers, non-friends, blocked and deleted users all look the same: 404.
-        if (target.userId === user.id) throw badRequest('INVALID_TARGET', 'You cannot dare yourself')
+        if (invite.userId === user.id) throw badRequest('INVALID_TARGET', 'You cannot invite yourself')
         const [friends, blocked, exists] = await Promise.all([
-          areFriends(ctx.db, user.id, target.userId),
-          isBlockedEitherWay(ctx.db, user.id, target.userId),
-          ctx.db.user.count({ where: { id: target.userId, deletedAt: null, bannedAt: null } }),
+          areFriends(ctx.db, user.id, invite.userId),
+          isBlockedEitherWay(ctx.db, user.id, invite.userId),
+          ctx.db.user.count({ where: { id: invite.userId, deletedAt: null, bannedAt: null } }),
         ])
         if (!friends || blocked || !exists) throw notFound()
-        await limit({ name: 'dare-create-target', max: 5, windowSec: 3600 }, `${user.id}:${target.userId}`)
-      } else {
-        if (!(await isActiveMember(ctx.db, target.groupId, user.id))) throw notFound()
-        await limit({ name: 'dare-create-group', max: 10, windowSec: 3600 }, `${user.id}:${target.groupId}`)
+        await limit({ name: 'dare-create-target', max: 5, windowSec: 3600 }, `${user.id}:${invite.userId}`)
+      } else if (invite) {
+        if (!(await isActiveMember(ctx.db, invite.groupId, user.id))) throw notFound()
+        await limit({ name: 'dare-create-group', max: 10, windowSec: 3600 }, `${user.id}:${invite.groupId}`)
       }
 
       const now = ctx.now()
       const dare = await ctx.db.dare.create({
         data: {
           giverId: user.id,
-          ...(target.type === 'USER' ? { targetUserId: target.userId } : { groupId: target.groupId }),
+          ...(invite?.type === 'USER' ? { targetUserId: invite.userId } : invite ? { groupId: invite.groupId } : {}),
           templateId: 'templateId' in body ? body.templateId : null,
           title: content.title,
           description: content.description,
@@ -101,6 +101,8 @@ ${content.description}` })
       if (screen.verdict === 'REVIEW') {
         await raiseSystemReport(ctx, { targetType: 'DARE', targetId: dare.id, ownerId: user.id, reason: 'OTHER', labels: screen.labels })
       }
+      // Best effort: the challenge exists either way, so a notification failure must not turn into a 500 and a duplicate on retry.
+      await notifyInvitees(ctx.db, dare, user.id).catch((err: unknown) => req.log.warn({ err }, 'invite notification failed'))
       return toDare(dare, user.id, now)
     },
   })
@@ -108,7 +110,7 @@ ${content.description}` })
   r.route({
     method: 'GET',
     url: '/dares',
-    summary: 'Dares you received (direct and in your groups) or sent (paginated)',
+    summary: 'Challenges you were invited to, gave, or all open ones (paginated)',
     auth: 'adult',
     query: dareListQuerySchema,
     response: darePageSchema,
@@ -117,7 +119,9 @@ ${content.description}` })
       const blocked = await blockedUserIds(ctx.db, user.id)
       const muted = await mutedUserIds(ctx.db, user.id)
       const and: Prisma.DareWhereInput[] = []
-      if (query.role === 'sent') {
+      if (query.role === 'open') {
+        and.push({ giverId: { notIn: [...blocked, ...muted] } }, { OR: [{ targetUserId: null }, { targetUserId: { notIn: blocked } }] })
+      } else if (query.role === 'sent') {
         and.push({ giverId: user.id }, { OR: [{ targetUserId: null }, { targetUserId: { notIn: blocked } }] })
       } else {
         and.push(
@@ -132,7 +136,7 @@ ${content.description}` })
       }
       if (query.state === 'active') {
         and.push({ status: 'OPEN', expiresAt: { gt: now } })
-        if (query.role === 'received') and.push({ responses: { none: { userId: user.id, response: 'DECLINED' } } })
+        if (query.role !== 'sent') and.push({ responses: { none: { userId: user.id, response: 'DECLINED' } } })
       }
       const rows = await ctx.db.dare.findMany({
         where: { AND: [...and, keysetAfter('createdAt', query.cursor)], hiddenAt: null, giver: { deletedAt: null, bannedAt: null } },
@@ -147,7 +151,7 @@ ${content.description}` })
   r.route({
     method: 'GET',
     url: '/dares/:id',
-    summary: 'One dare (giver, target or group member; 404 otherwise or if blocked)',
+    summary: 'One challenge (any eligible user; 404 if missing, hidden or blocked)',
     auth: 'adult',
     params: idParamSchema,
     response: dareSchema,
