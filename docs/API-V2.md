@@ -176,7 +176,8 @@ Generated from the route registry (`app.routeTable`); a unit test fails if a rou
 | `DELETE /groups/:id/invites/:inviteId` | adult | Revoke an invite (ADMIN+) | 204 | - |
 | `GET /dares/templates` | adult | Dare template library (optionally by category) | 200 | - |
 | `POST /dares` | adult | Dare a friend or a group (template or custom text; the dare policy is enforced) | 201 | dare-create-user: 30/3600s per user; dare-create-ip: 120/3600s per ip |
-| `GET /dares` | adult | Dares you received (direct and in your groups) or sent (paginated) | 200 | - |
+| `GET /dares` | adult | Dares you received (`role=received`), sent, or all open ones (`role=open`); `sort=new` (default) or `sort=trending` (most clips first, then newest; opaque cursor) (paginated) | 200 | - |
+| `GET /dares/:id/attempts` | adult | Posted clips on a challenge, newest first (block-aware, paginated) | 200 | - |
 | `GET /dares/:id` | adult | One dare (giver, target or group member; 404 otherwise or if blocked) | 200 | - |
 | `POST /dares/:id/accept` | adult | Accept a dare sent to you (private; nobody is notified of declines) | 200 | dare-respond-user: 120/3600s per user |
 | `POST /dares/:id/decline` | adult | Decline a dare sent to you. No public penalty: not shown in feeds, groups or points | 204 | dare-respond-user: 120/3600s per user |

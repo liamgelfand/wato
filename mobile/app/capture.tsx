@@ -22,7 +22,7 @@ import { usePaged } from '../hooks/use-resource'
 import type { Dare } from '../lib/api-v2/endpoints'
 import { api } from '../lib/auth/runtime'
 import { MAX_CLIP_SECONDS, MIN_CLIP_SECONDS, RECORD_BITRATE, RECORD_QUALITY, formatClock, isLongEnough } from '../lib/dares/clip-limits'
-import { canFilm } from '../lib/dares/dare-view'
+import { canAttempt } from '../lib/dares/dare-view'
 import { persistClip, uploadQueue } from '../lib/dares/upload-platform'
 
 const MAX_SECONDS = MAX_CLIP_SECONDS
@@ -30,15 +30,15 @@ const COUNTDOWN_FROM = 3
 
 type Phase = 'ready' | 'countdown' | 'recording' | 'review'
 
-/** Pick which accepted dare this clip answers (only when the camera was opened without one). */
+/** Pick which open challenge this clip answers (only when the camera was opened without one). */
 function DarePicker({ value, onChange }: { value: string | null; onChange: (id: string | null) => void }) {
-  const list = usePaged((cursor) => api.dares.list('received', cursor), [])
-  const filmable = list.items.filter((d: Dare) => canFilm(d) && d.myResponse === 'ACCEPTED' && !d.myAttemptId)
+  const list = usePaged((cursor) => api.dares.list('open', cursor, 'active', 'trending'), [])
+  const filmable = list.items.filter((d: Dare) => canAttempt(d))
   if (list.loading && !list.items.length) return <Skeleton width="100%" height={36} />
   if (!filmable.length) {
     return (
       <Text variant="caption" tone="onVideoMuted">
-        Accept a dare first, then film it.
+        No open challenges to answer right now.
       </Text>
     )
   }

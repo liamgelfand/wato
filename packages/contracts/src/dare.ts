@@ -94,6 +94,8 @@ export const dareListQuerySchema = paginationQuerySchema.extend({
   role: z.enum(['received', 'sent', 'open']).default('received'),
   /** `active`: open, unexpired and not declined by you. */
   state: z.enum(['active', 'all']).default('active'),
+  /** `new`: newest first. `trending`: most clips first, then newest (the cursor is opaque either way). */
+  sort: z.enum(['new', 'trending']).default('new'),
 })
 
 export const attemptStatusSchema = z.enum([
@@ -163,6 +165,7 @@ export const feedQuerySchema = paginationQuerySchema.extend({
   groupId: z.string().min(1).max(64).optional(),
 })
 export const feedPageSchema = pageSchema(attemptSchema)
+export const dareAttemptsQuerySchema = paginationQuerySchema
 
 export const streamWebhookSchema = z.object({
   uid: z.string().min(1).max(128),

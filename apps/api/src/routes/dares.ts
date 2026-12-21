@@ -6,6 +6,8 @@ import {
   dareSchema,
   dareTemplateListSchema,
   dareTemplateQuerySchema,
+  dareAttemptsQuerySchema,
+  feedPageSchema,
   idParamSchema,
 } from '@wato/contracts'
 import { AppError, badRequest, conflict, notFound } from '../lib/errors.js'
@@ -15,10 +17,11 @@ import { evaluateDarePolicy } from '../services/dare-policy.js'
 import { assertNotSuspended } from '../services/moderation.js'
 import { raiseSystemReport } from '../services/reports.js'
 import { findTemplate, listTemplates } from '../services/dare-templates.js'
-import { assertCanRespond, dareSelect, isActiveMember, loadVisibleDare, notifyInvitees, toDare } from '../services/dares.js'
+import { assertCanRespond, attemptSelect, dareSelect, isActiveMember, loadVisibleDare, notifyInvitees, postedAttemptsWhere, toAttempt, toDare } from '../services/dares.js'
 import { areFriends, blockedUserIds, isBlockedEitherWay, mutedUserIds } from '../services/social.js'
 
 const HOUR_MS = 3_600_000
+const TRENDING_WINDOW = 200
 
 export function dareRoutes(r: Router) {
   r.route({
@@ -110,7 +113,7 @@ ${content.description}` })
   r.route({
     method: 'GET',
     url: '/dares',
-    summary: 'Challenges you were invited to, gave, or all open ones (paginated)',
+    summary: 'Challenges you were invited to, gave, or all open ones (paginated; sort=trending ranks by clip count)',
     auth: 'adult',
     query: dareListQuerySchema,
     response: darePageSchema,
@@ -138,8 +141,23 @@ ${content.description}` })
         and.push({ status: 'OPEN', expiresAt: { gt: now } })
         if (query.role !== 'sent') and.push({ responses: { none: { userId: user.id, response: 'DECLINED' } } })
       }
+      const visible = { hiddenAt: null, giver: { deletedAt: null, bannedAt: null } }
+      if (query.sort === 'trending') {
+        // Ranked in memory over a bounded window of the newest candidates; the cursor is an offset into that ranking.
+        const offset = query.cursor === undefined ? 0 : Number(query.cursor)
+        if (!Number.isInteger(offset) || offset < 0) throw badRequest('INVALID_CURSOR', 'Invalid cursor')
+        const candidates = await ctx.db.dare.findMany({
+          where: { AND: and, ...visible },
+          select: dareSelect(user.id),
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: TRENDING_WINDOW,
+        })
+        const ranked = candidates.sort((a, b) => b._count.attempts - a._count.attempts) // stable: ties stay newest first
+        const items = ranked.slice(offset, offset + query.limit).map((row) => toDare(row, user.id, now))
+        return { items, nextCursor: offset + query.limit < ranked.length ? String(offset + query.limit) : null }
+      }
       const rows = await ctx.db.dare.findMany({
-        where: { AND: [...and, keysetAfter('createdAt', query.cursor)], hiddenAt: null, giver: { deletedAt: null, bannedAt: null } },
+        where: { AND: [...and, keysetAfter('createdAt', query.cursor)], ...visible },
         select: dareSelect(user.id),
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: query.limit + 1,
@@ -157,6 +175,28 @@ ${content.description}` })
     response: dareSchema,
     async handler({ ctx, user, params }) {
       return toDare(await loadVisibleDare(ctx, user, params.id), user.id, ctx.now())
+    },
+  })
+
+  r.route({
+    method: 'GET',
+    url: '/dares/:id/attempts',
+    summary: 'Posted clips on a challenge, newest first (block-aware, cursor paginated)',
+    auth: 'adult',
+    query: dareAttemptsQuerySchema,
+    params: idParamSchema,
+    response: feedPageSchema,
+    async handler({ ctx, user, params, query }) {
+      const dare = await loadVisibleDare(ctx, user, params.id)
+      const where = await postedAttemptsWhere(ctx.db, user.id, { scope: 'public' })
+      const rows = await ctx.db.dareAttempt.findMany({
+        where: { AND: [where, { dareId: dare.id }, keysetAfter('postedAt', query.cursor)] },
+        select: attemptSelect,
+        orderBy: [{ postedAt: 'desc' }, { id: 'desc' }],
+        take: query.limit + 1,
+      })
+      const page = toKeysetPage(rows, query.limit, (row) => row.postedAt ?? row.createdAt, (row) => row)
+      return { items: await Promise.all(page.items.map((row) => toAttempt(ctx, row))), nextCursor: page.nextCursor }
     },
   })
 
