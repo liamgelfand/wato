@@ -138,6 +138,8 @@ export const attemptSchema = z.object({
   user: publicUserSchema,
   status: attemptStatusSchema,
   clip: clipSchema,
+  /** Soft AI hint; true only for a confident match. Never affects whether a clip is shown. */
+  matchesChallenge: z.boolean(),
   postedAt: z.iso.datetime().nullable(),
   createdAt: z.iso.datetime(),
 })

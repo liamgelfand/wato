@@ -130,6 +130,7 @@ export const attemptSelect = {
   status: true,
   postedAt: true,
   createdAt: true,
+  matchLabel: true,
   user: { select: publicUserSelect },
   dare: {
     select: { id: true, title: true, category: true, groupId: true, giverId: true, giver: { select: publicUserSelect } },
@@ -164,6 +165,7 @@ export async function toAttempt(ctx: AppContext, row: AttemptRow): Promise<Attem
       playback,
       failureCode: clip?.failureCode ?? null,
     },
+    matchesChallenge: row.matchLabel === 'MATCHES',
     postedAt: row.postedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
   }

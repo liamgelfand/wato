@@ -6,6 +6,7 @@ import type { EmailSender } from '../services/email.js'
 import type { Media } from '../services/media/index.js'
 import type { Passwords } from '../services/passwords.js'
 import type { RealtimeHub } from '../services/realtime.js'
+import type { MatchProvider } from '../services/match.js'
 import type { Screening } from '../services/screening/index.js'
 import type { OidcVerifier } from '../services/oidc.js'
 import type { Db } from './db.js'
@@ -22,6 +23,7 @@ export interface AppContext {
   passwords: Passwords
   media: Media
   screen: Screening
+  match: MatchProvider
   realtime: RealtimeHub
   now: () => Date
 }

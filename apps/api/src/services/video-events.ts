@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import type { streamWebhookSchema } from '@wato/contracts'
 import type { AppContext } from '../lib/router.js'
+import { labelMatch } from './match.js'
 import { placeHold } from './moderation.js'
 import { raiseSystemReport } from './reports.js'
 import type { ScreenResult } from './screening/index.js'
@@ -52,18 +53,21 @@ export async function applyVideoEvent(ctx: AppContext, event: VideoEvent): Promi
 
   const now = ctx.now()
   const held = screen.verdict === 'REVIEW'
-  await ctx.db.$transaction(async (tx) => {
+  const posted = await ctx.db.$transaction(async (tx) => {
     const moved = await tx.clip.updateMany({
       where: { id: clip.id, status: live },
       data: { status: 'READY', durationSec: duration, readyAt: now, failureCode: null },
     })
-    if (moved.count === 0) return
+    if (moved.count === 0) return false
     await tx.dareAttempt.update({
       where: { id: clip.attemptId },
       data: { status: 'POSTED', postedAt: now },
     })
     if (held) await placeHold(tx, 'CLIP', clip.attemptId, 'SCREENING', now)
+    return true
   })
+  // Only a clip this event just posted and screening did not flag is sent to the match provider.
+  if (posted && !held) void labelMatch(ctx, clip.attemptId)
   if (held) {
     await raiseSystemReport(ctx, { targetType: 'CLIP', targetId: clip.attemptId, ownerId: clip.attempt.userId, reason: 'OTHER', labels: screen.labels })
   }

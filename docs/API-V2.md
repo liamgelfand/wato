@@ -213,6 +213,9 @@ Generated from the route registry (`app.routeTable`); a unit test fails if a rou
 | `GET /attempts/:id/reactions` | adult | Reaction counts on a clip you can see, and your own reaction | 200 | reaction-read-user: 240/60s per user |
 | `PUT /attempts/:id/reaction` | adult | React to a clip (one reaction per person; sending another replaces it). There is no downvote | 200 | reaction-user-min: 60/60s per user; reaction-user-hour: 600/3600s per user |
 | `DELETE /attempts/:id/reaction` | adult | Remove your reaction from a clip (idempotent) | 200 | reaction-user-min: 60/60s per user |
+| `GET /attempts/:id/counts` | adult | Group-only "counts" marks on a clip. Non-members get eligible=false and no count | 200 | counts-read-user: 240/60s per user |
+| `PUT /attempts/:id/counts` | adult | Mark a clip as counting (idempotent). Active members of the challenge group only, never your own clip | 200 | counts-write-user: 60/60s per user |
+| `DELETE /attempts/:id/counts` | adult | Undo your "counts" mark (idempotent) | 200 | counts-write-user: 60/60s per user |
 | `GET /attempts/:id/comments` | adult | Comments on a clip you can see, newest first (hides blocked and muted people; cursor paginated) | 200 | comment-read-user: 240/60s per user |
 | `POST /attempts/:id/comments` | adult | Comment on a clip you can see (1 to 280 characters, screened, delivered live to people watching) | 201 | comment-user-min: 10/60s per user; comment-user-hour: 120/3600s per user |
 | `DELETE /comments/:id` | adult | Delete a comment you wrote, or any comment on your own clip | 204 | comment-delete-user: 60/3600s per user |
