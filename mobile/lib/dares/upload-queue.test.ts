@@ -13,6 +13,7 @@ function attempt(clipStatus: Attempt['clip']['status'], status: Attempt['status'
     user,
     status,
     clip: { status: clipStatus, durationSec: null, playback: null, failureCode: null },
+    matchesChallenge: false,
     postedAt: null,
     createdAt: '2026-01-01T00:00:00.000Z',
   }

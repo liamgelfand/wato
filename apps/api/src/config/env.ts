@@ -67,6 +67,10 @@ const envSchema = z
     CLIP_MAX_SECONDS: z.coerce.number().int().min(30).max(60).default(60),
     /** Distinct reporters after which a dare or clip is hidden automatically, pending moderator review. */
     REPORT_HIDE_THRESHOLD: z.coerce.number().int().min(1).max(50).default(3),
+    /** Soft "matches challenge" hint on new clips. `anthropic` needs ANTHROPIC_API_KEY and otherwise behaves like `none`. */
+    MATCH_PROVIDER: z.enum(['none', 'mock', 'anthropic']).default('none'),
+    ANTHROPIC_API_KEY: z.string().min(1).optional(),
+    MATCH_MODEL: z.string().min(1).default('claude-haiku-5-5'),
     CLOUDFLARE_ACCOUNT_ID: z.string().min(1).optional(),
     CLOUDFLARE_STREAM_API_TOKEN: z.string().min(1).optional(),
     STREAM_CUSTOMER_CODE: z.string().min(1).optional(),

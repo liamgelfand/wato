@@ -30,6 +30,15 @@ export const reactionSummarySchema = z.object({
 })
 export type ReactionSummary = z.infer<typeof reactionSummarySchema>
 
+// ---- group-only "counts" marks ----
+/** `count` is null unless the viewer is an active member of the challenge's group. There is no downvote. */
+export const clipCountsSchema = z.object({
+  eligible: z.boolean(),
+  count: z.number().int().min(0).nullable(),
+  mine: z.boolean(),
+})
+export type ClipCounts = z.infer<typeof clipCountsSchema>
+
 // ---- comments ----
 export const createCommentRequestSchema = z.object({ body: textSchema(COMMENT_MAX_LENGTH) })
 export const commentSchema = z.object({

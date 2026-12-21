@@ -22,6 +22,7 @@ import {
   messagePageSchema,
   messageSchema,
   reactionSummarySchema,
+  clipCountsSchema,
   reportReceiptSchema,
   threadPageSchema,
   threadSchema,
@@ -66,6 +67,7 @@ export type Comment = Infer<typeof commentSchema>
 export type DmMessage = Infer<typeof messageSchema>
 export type DmThread = Infer<typeof threadSchema>
 export type ReactionSummary = Infer<typeof reactionSummarySchema>
+export type ClipCounts = Infer<typeof clipCountsSchema>
 export type { ReactionType }
 export type Page<T> = { items: T[]; nextCursor: string | null }
 export type CreateGroupInput = {
@@ -187,6 +189,11 @@ export function createEndpoints(api: ApiClient) {
       set: (attemptId: string, type: ReactionType) =>
         api.put(`/attempts/${seg(attemptId)}/reaction`, { body: { type }, schema: reactionSummarySchema }),
       clear: (attemptId: string) => api.delete(`/attempts/${seg(attemptId)}/reaction`, { schema: reactionSummarySchema }),
+    },
+    counts: {
+      get: (attemptId: string) => api.get(`/attempts/${seg(attemptId)}/counts`, { schema: clipCountsSchema }),
+      set: (attemptId: string) => api.put(`/attempts/${seg(attemptId)}/counts`, { schema: clipCountsSchema }),
+      clear: (attemptId: string) => api.delete(`/attempts/${seg(attemptId)}/counts`, { schema: clipCountsSchema }),
     },
     comments: {
       list: (attemptId: string, cursor?: string): Promise<Page<Comment>> =>

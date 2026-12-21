@@ -143,6 +143,7 @@ model User {
 
   // v2 social: reactions, comments and direct messages
   clipReactions  ClipReaction[]
+  clipCounts     ClipCount[]
   clipComments   ClipComment[]
   dmThreadsA     DmThread[]      @relation("DmThreadA")
   dmThreadsB     DmThread[]      @relation("DmThreadB")
@@ -819,6 +820,8 @@ model DareAttempt {
   decidedAt      DateTime?
   /// Reason code for a moderation outcome (e.g. JURY).
   decisionReason String?           @db.VarChar(40)
+  /// Soft AI hint that the clip fits the challenge. Never gates posting; null when unchecked or not a match.
+  matchLabel     MatchLabel?
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
 
@@ -831,6 +834,7 @@ model DareAttempt {
   juryCases JuryCase[]
   reactions ClipReaction[]
   comments  ClipComment[]
+  counts    ClipCount[]
 
   @@unique([dareId, userId])
   @@index([userId])
@@ -1151,4 +1155,23 @@ model DirectMessage {
 
   @@index([threadId, createdAt, id])
   @@index([senderId])
+}
+
+enum MatchLabel {
+  MATCHES
+  UNSURE
+}
+
+/// A group member's private "this counts" mark on an attempt. One per user; positive only; never public.
+model ClipCount {
+  id        String   @id @default(cuid())
+  attemptId String
+  userId    String
+  createdAt DateTime @default(now())
+
+  attempt DareAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, userId])
+  @@index([userId])
 }

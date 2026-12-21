@@ -246,6 +246,7 @@ export async function seedDemo(
         postedAt,
         decidedAt: decided && postedAt ? new Date(postedAt.getTime() + HOUR) : null,
         decisionReason: a.kind === 'removed' ? 'JURY' : null,
+        matchLabel: a.kind === 'posted' && j === 0 ? ('MATCHES' as const) : null,
       }
       const attempt = await db.dareAttempt.upsert({
         where: { dareId_userId: { dareId, userId: id(a.u) } },

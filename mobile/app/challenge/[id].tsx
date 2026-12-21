@@ -12,6 +12,7 @@ import { UploadStatus } from '../../components/dares/upload-status'
 import { usePaged, useReloadOnFocus, useResource } from '../../hooks/use-resource'
 import { api } from '../../lib/auth/runtime'
 import { canAttempt, clipCountLabel, expiryLabel, isExpired, targetName } from '../../lib/dares/dare-view'
+import { MatchBadge } from '../../components/feed/match-badge'
 import { spacing } from '../../theme/layout'
 
 /** One open challenge: what it is, the clips people have posted, and a prominent "I'll do it". */
@@ -84,6 +85,7 @@ export default function ChallengeScreen() {
                   <Text style={styles.clipName} numberOfLines={1}>
                     {a.user.displayName || a.user.username}
                   </Text>
+                  {a.matchesChallenge ? <MatchBadge /> : null}
                   <Text tone="textMuted">Watch</Text>
                 </Pressable>
               ))}

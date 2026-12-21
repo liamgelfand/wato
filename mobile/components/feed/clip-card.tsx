@@ -25,6 +25,7 @@ import { Text } from '../ui/text'
 import { AnimatedCount } from '../ui/animated-count'
 import { formatCount } from '../ui/reaction-bar'
 import { useCommentCount, useLikeClip } from '../social/clip-social'
+import { MatchBadge } from './match-badge'
 import {
   holdEnd,
   holdStart,
@@ -344,6 +345,7 @@ function ClipCardBase({
             <Text variant="title" tone="onVideo" style={styles.dare} numberOfLines={3}>
               {attempt.dare.title}
             </Text>
+            {attempt.matchesChallenge ? <MatchBadge /> : null}
             <View style={styles.author}>
               <Avatar name={name} uri={attempt.user.avatarUrl} size={28} />
               <Text variant="label" tone="onVideo" numberOfLines={1} style={styles.authorName}>

@@ -12,6 +12,7 @@ import { securityPlugin } from './plugins/security.js'
 import { authRoutes } from './routes/auth.js'
 import { blockRoutes, friendRoutes } from './routes/friends.js'
 import { attemptRoutes } from './routes/attempts.js'
+import { clipCountRoutes } from './routes/clip-counts.js'
 import { clipSocialRoutes } from './routes/clip-social.js'
 import { dareRoutes } from './routes/dares.js'
 import { dmRoutes } from './routes/dm.js'
@@ -31,6 +32,7 @@ import { createMedia, type Media } from './services/media/index.js'
 import { localMediaConfig } from './services/media/local.js'
 import { JwksOidcVerifier, type OidcVerifier } from './services/oidc.js'
 import { Passwords } from './services/passwords.js'
+import { createMatchProvider, type MatchProvider } from './services/match.js'
 import { createScreening, type Screening } from './services/screening/index.js'
 
 declare module 'fastify' {
@@ -55,6 +57,7 @@ export interface AppDeps {
   oidc?: OidcVerifier
   media?: Media
   screen?: Screening
+  match?: MatchProvider
   rateStore?: RateStore
   now?: () => Date
   logStream?: Writable
@@ -170,6 +173,7 @@ export async function buildApp(env: Env, deps: AppDeps = {}): Promise<FastifyIns
     passwords: new Passwords(env.BCRYPT_COST),
     media: deps.media ?? createMedia(env),
     screen: deps.screen ?? createScreening(),
+    match: deps.match ?? createMatchProvider(env),
     realtime: new RealtimeHub(() => ctx, app.log),
     now: deps.now ?? (() => new Date()),
   }
@@ -192,6 +196,7 @@ export async function buildApp(env: Env, deps: AppDeps = {}): Promise<FastifyIns
   juryRoutes(router)
   moderationRoutes(router)
   clipSocialRoutes(router)
+  clipCountRoutes(router)
   dmRoutes(router)
   webhookRoutes(router)
   // The WebSocket is not a Fastify route (it is upgraded on the HTTP server), but belongs in the route table.
