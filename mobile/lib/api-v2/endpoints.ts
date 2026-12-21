@@ -162,8 +162,14 @@ export function createEndpoints(api: ApiClient) {
       templates: (category?: DareCategory) =>
         api.get('/dares/templates', { query: { category }, schema: dareTemplateListSchema }),
       create: (body: CreateDareRequest) => api.post('/dares', { body, schema: dareSchema }),
-      list: (role: 'received' | 'sent', cursor?: string, state: 'active' | 'all' = 'active'): Promise<Page<Dare>> =>
-        api.get('/dares', { query: { ...page, role, state, cursor }, schema: darePageSchema }),
+      list: (
+        role: 'received' | 'sent' | 'open',
+        cursor?: string,
+        state: 'active' | 'all' = 'active',
+        sort: 'new' | 'trending' = 'new',
+      ): Promise<Page<Dare>> => api.get('/dares', { query: { ...page, role, state, sort, cursor }, schema: darePageSchema }),
+      attempts: (id: string, cursor?: string): Promise<Page<Attempt>> =>
+        api.get(`/dares/${seg(id)}/attempts`, { query: { ...page, cursor }, schema: feedPageSchema }),
       get: (id: string) => api.get(`/dares/${seg(id)}`, { schema: dareSchema }),
       accept: (id: string) => api.post(`/dares/${seg(id)}/accept`, { schema: dareSchema }),
       decline: (id: string) => api.post(`/dares/${seg(id)}/decline`),

@@ -38,6 +38,7 @@ export default function NewDareScreen() {
       : null
   const [kind, setKind] = useState<'USER' | 'GROUP'>(preset?.type ?? 'USER')
   const [target, setTarget] = useState<Target | null>(preset)
+  const [inviting, setInviting] = useState(!!preset)
   const [mode, setMode] = useState<'template' | 'custom'>('template')
   const [category, setCategory] = useState<DareCategory | undefined>(undefined)
   const [templateId, setTemplateId] = useState<string | null>(null)
@@ -59,9 +60,9 @@ export default function NewDareScreen() {
   }
 
   async function submit() {
-    if (!target) {
+    if (inviting && !target) {
       haptic.warn()
-      return setErrors({ target: 'Pick who to dare' })
+      return setErrors({ target: 'Pick who to invite, or turn invites off' })
     }
     let content: { templateId: string } | { title: string; description: string; category: DareCategory }
     if (mode === 'template') {
@@ -81,7 +82,7 @@ export default function NewDareScreen() {
     setBusy(true)
     setErrors({})
     try {
-      const body: CreateDareRequest = { invite: target, expiresInHours: hours, ...content }
+      const body: CreateDareRequest = { ...(inviting && target ? { invite: target } : {}), expiresInHours: hours, ...content }
       await api.dares.create(body)
       haptic.post()
       toast.show({ message: 'Challenge posted', tone: 'success' })
@@ -101,15 +102,19 @@ export default function NewDareScreen() {
   return (
     <ScreenShell
       back
-      title="New dare"
-      footer={<Button label="Send dare" size="lg" fullWidth loading={busy} onPress={submit} />}
+      title="New challenge"
+      footer={<Button label="Post challenge" size="lg" fullWidth loading={busy} onPress={submit} />}
     >
-      <Section label="Who">
+      <Section label="Invite friends (optional)">
+        <Text variant="caption" tone="textMuted">
+          Anyone can take on your challenge. Invite a friend or group to get them started.
+        </Text>
         <View style={styles.chips}>
-          <Chip label="A friend" selected={kind === 'USER'} onPress={() => pickKind('USER')} />
-          <Chip label="A group" selected={kind === 'GROUP'} onPress={() => pickKind('GROUP')} />
+          <Chip label="Just post it" selected={!inviting} onPress={() => { setInviting(false); setTarget(null); setErrors({}) }} />
+          <Chip label="A friend" selected={inviting && kind === 'USER'} onPress={() => { setInviting(true); pickKind('USER') }} />
+          <Chip label="A group" selected={inviting && kind === 'GROUP'} onPress={() => { setInviting(true); pickKind('GROUP') }} />
         </View>
-        {kind === 'USER' ? (
+        {!inviting ? null : kind === 'USER' ? (
           friends.loading && !friends.data ? (
             <Skeleton width="100%" height={40} />
           ) : friends.error ? (

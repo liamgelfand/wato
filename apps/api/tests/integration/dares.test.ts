@@ -191,6 +191,43 @@ describe('receiving, accepting, declining and expiry', () => {
     expect((await call(c, 'GET', '/dares?role=open')).json().items.map((d: { id: string }) => d.id)).toContain(dare.id)
   })
 
+  it('browses open challenges by trending (most clips first, then newest) or new, with paging', async () => {
+    const a = await makeUser(t)
+    const b = await makeUser(t)
+    const c = await makeUser(t)
+    const quiet = (await call(a, 'POST', '/dares', custom)).json() as { id: string }
+    const hot = (await call(a, 'POST', '/dares', custom)).json() as { id: string }
+    const warm = (await call(a, 'POST', '/dares', custom)).json() as { id: string }
+    const fresh = (await call(a, 'POST', '/dares', custom)).json() as { id: string }
+    await postClip(b, hot.id)
+    await postClip(c, hot.id)
+    await postClip(b, warm.id)
+    const mine = (items: { id: string; giver: { id: string } }[]) => items.filter((d) => d.giver.id === a.id).map((d) => d.id)
+
+    const trending = (await call(c, 'GET', '/dares?role=open&sort=trending&limit=50')).json()
+    expect(mine(trending.items)).toEqual([hot.id, warm.id, fresh.id, quiet.id])
+    expect(trending.items.find((d: { id: string }) => d.id === hot.id).attemptCount).toBe(2)
+    const newest = (await call(c, 'GET', '/dares?role=open&sort=new&limit=50')).json()
+    expect(mine(newest.items)).toEqual([fresh.id, warm.id, hot.id, quiet.id])
+
+    const seen: string[] = []
+    let cursor: string | undefined
+    do {
+      const page = (await call(c, 'GET', `/dares?role=open&sort=trending&limit=2${cursor ? `&cursor=${cursor}` : ''}`)).json()
+      seen.push(...page.items.map((d: { id: string }) => d.id))
+      cursor = page.nextCursor ?? undefined
+    } while (cursor)
+    expect(new Set(seen).size).toBe(seen.length)
+    expect(seen.indexOf(hot.id)).toBeLessThan(seen.indexOf(quiet.id))
+    expect((await call(c, 'GET', '/dares?role=open&sort=trending&cursor=garbage')).statusCode).toBe(400)
+    expect((await call(c, 'GET', '/dares?sort=hot')).statusCode).toBe(400)
+
+    const clips = (await call(a, 'GET', `/dares/${hot.id}/attempts`)).json()
+    expect(clips.items).toHaveLength(2)
+    expect((await call(a, 'GET', `/dares/${quiet.id}/attempts`)).json().items).toHaveLength(0)
+    expect((await call(a, 'GET', '/dares/nope/attempts')).statusCode).toBe(404)
+  })
+
   it('declining is private: no penalty, hidden from the active list, the giver sees it, reversible', async () => {
     const a = await makeUser(t)
     const b = await makeUser(t)

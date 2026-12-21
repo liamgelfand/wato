@@ -1,109 +1,71 @@
 import { StyleSheet, View } from 'react-native'
 import type { Dare } from '../../lib/api-v2/endpoints'
-import { canFilm, canRespond, expiryLabel, isExpired, targetName } from '../../lib/dares/dare-view'
+import { canAttempt, clipCountLabel, expiryLabel, isExpired } from '../../lib/dares/dare-view'
 import { spacing } from '../../theme/layout'
 import { Avatar } from '../ui/avatar'
 import { Button } from '../ui/button'
 import { Card } from '../ui/card'
+import { Pressable } from '../ui/pressable'
 import { SwipeRow } from '../ui/swipe-row'
 import { Text } from '../ui/text'
 
 type Props = {
   dare: Dare
-  role: 'received' | 'sent'
+  /** Mine: show the cancel action instead of "I'll do it". */
+  mine?: boolean
   busy?: boolean
-  onAccept: (d: Dare) => void
-  onDecline: (d: Dare) => void
+  onOpen: (d: Dare) => void
+  /** Go straight to the camera. Also the swipe-right action. */
   onFilm: (d: Dare) => void
-  onCancel: (d: Dare) => void
-  /** Swipe right: accept (if needed) and go straight to capture. */
-  onSwipeAccept?: (d: Dare) => void
-  /** Swipe left: dismiss with undo. */
-  onSwipeDismiss?: (d: Dare) => void
+  onCancel?: (d: Dare) => void
 }
 
-export function DareRow({ dare, role, busy, onAccept, onDecline, onFilm, onCancel, onSwipeAccept, onSwipeDismiss }: Props) {
+export function DareRow({ dare, mine, busy, onOpen, onFilm, onCancel }: Props) {
   const expired = isExpired(dare)
-  const who = role === 'received' ? dare.giver : dare.invite?.type === 'USER' ? dare.invite.user : null
-  const whoName = who ? who.displayName || who.username : targetName(dare)
-  const status =
-    dare.state === 'CANCELED'
-      ? 'Canceled'
-      : expired
-          ? 'Expired'
-          : expiryLabel(dare.expiresAt)
-
-  const swipeable = role === 'received' && canRespond(dare) && !busy
+  const attemptable = canAttempt(dare) && !mine
+  const giverName = dare.giver.displayName || dare.giver.username
+  const status = dare.state === 'CANCELED' ? 'Canceled' : expired ? 'Expired' : expiryLabel(dare.expiresAt)
 
   const card = (
-    <Card style={styles.card}>
-      <View style={styles.head}>
-        <Avatar name={whoName} uri={who?.avatarUrl} size={36} />
-        <View style={styles.headText}>
-          <Text variant="label" numberOfLines={1}>
-            {role === 'received' ? `From ${whoName}` : `To ${whoName}`}
-          </Text>
-          <Text variant="caption" tone={expired ? 'danger' : 'textMuted'}>
-            {status}
-            {dare.invite?.type === 'GROUP' && role === 'received' ? ` · ${dare.invite.group.name}` : ''}
-          </Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={dare.title} onPress={() => onOpen(dare)}>
+      <Card style={styles.card}>
+        <View style={styles.head}>
+          <Avatar name={giverName} uri={dare.giver.avatarUrl} size={36} />
+          <View style={styles.headText}>
+            <Text variant="label" numberOfLines={1}>
+              {giverName}
+            </Text>
+            <Text variant="caption" tone={expired ? 'danger' : 'textMuted'}>
+              {status} · {clipCountLabel(dare.attemptCount)}
+            </Text>
+          </View>
         </View>
-      </View>
-      <Text variant="subheading">{dare.title}</Text>
-      <Text tone="textMuted" numberOfLines={3}>
-        {dare.description}
-      </Text>
-      {role === 'received' && canRespond(dare) ? (
-        <View style={styles.actions}>
-          {dare.myResponse !== 'ACCEPTED' ? (
-            <Button label="Accept" disabled={busy} onPress={() => onAccept(dare)} />
-          ) : (
-            <Button label="Film it" icon="videocam" onPress={() => onFilm(dare)} />
-          )}
-          {dare.myResponse !== 'DECLINED' ? (
-            <Button label="Decline" variant="ghost" disabled={busy} onPress={() => onDecline(dare)} />
-          ) : null}
-        </View>
-      ) : null}
-      {role === 'received' && !canRespond(dare) && canFilm(dare) && dare.myAttemptId ? (
-        <Text variant="caption" tone="textMuted">
-          You've filmed this one.
+        <Text variant="subheading">{dare.title}</Text>
+        <Text tone="textMuted" numberOfLines={3}>
+          {dare.description}
         </Text>
-      ) : null}
-      {role === 'sent' && dare.state === 'OPEN' && !expired ? (
-        <View style={styles.actions}>
-          <Button label="Cancel dare" variant="ghost" disabled={busy} onPress={() => onCancel(dare)} />
-        </View>
-      ) : null}
-      {role === 'sent' && dare.invite?.type === 'USER' && dare.targetResponse === 'ACCEPTED' && !expired ? (
-        <Text variant="caption" tone="textMuted">
-          Accepted
-        </Text>
-      ) : null}
-    </Card>
+        {attemptable ? (
+          <View style={styles.actions}>
+            <Button label="I'll do it" icon="videocam" disabled={busy} onPress={() => onFilm(dare)} />
+          </View>
+        ) : null}
+        {mine && dare.state === 'OPEN' && !expired && onCancel ? (
+          <View style={styles.actions}>
+            <Button label="Cancel dare" variant="ghost" disabled={busy} onPress={() => onCancel(dare)} />
+          </View>
+        ) : null}
+        {!mine && dare.myAttemptId ? (
+          <Text variant="caption" tone="textMuted">
+            You did this one.
+          </Text>
+        ) : null}
+      </Card>
+    </Pressable>
   )
 
-  if (!swipeable) return card
+  if (!attemptable || busy) return card
   return (
-    <SwipeRow
-      start={
-        onSwipeAccept
-          ? {
-              label: dare.myResponse === 'ACCEPTED' ? 'Film it' : 'Accept & film',
-              icon: 'videocam',
-              snapBack: true,
-              onCommit: () => onSwipeAccept(dare),
-            }
-          : undefined
-      }
-      end={
-        onSwipeDismiss && dare.myResponse !== 'DECLINED'
-          ? { label: 'Dismiss', icon: 'close-circle-outline', onCommit: () => onSwipeDismiss(dare) }
-          : undefined
-      }
-    >
-      {card}
-    </SwipeRow>
+    <SwipeRow start={{ label: "I'll do it", icon: 'videocam', snapBack: true, onCommit: () => onFilm(dare) }}>{card}</SwipeRow>
   )
 }
 

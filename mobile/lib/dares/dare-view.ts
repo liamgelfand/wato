@@ -40,3 +40,12 @@ export function targetName(dare: Dare) {
 export function applyResponse(dare: Dare, response: 'ACCEPTED' | 'DECLINED' | null): Dare {
   return { ...dare, myResponse: response }
 }
+
+/** Open challenges: anyone can attempt until it expires; one clip each. */
+export function canAttempt(dare: Dare, now = Date.now()) {
+  return isOpen(dare, now) && dare.myAttemptId === null
+}
+
+export function clipCountLabel(count: number) {
+  return count === 1 ? '1 clip' : `${count} clips`
+}

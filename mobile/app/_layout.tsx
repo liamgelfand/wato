@@ -62,6 +62,7 @@ function AppShell() {
           options={{ presentation: 'fullScreenModal', animation: 'fade_from_bottom' }}
         />
         <Stack.Screen name="dare/new" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="challenge/[id]" />
         <Stack.Screen name="d/[id]" options={{ animation: 'fade' }} />
         <Stack.Screen name="gallery" options={{ animation: 'fade' }} />
         <Stack.Screen name="profile/edit" />

@@ -60,7 +60,6 @@ export type ClipCardProps = {
   onComments?: (a: Attempt) => void
   onShare?: (a: Attempt) => void
   onMore?: (a: Attempt) => void
-  /** Group-dare clips awaiting the dare-giver's call; only passed when the viewer is the giver. */
   /** Shows a close button (detail view). */
   onClose?: () => void
   bottomInset?: number
