@@ -179,7 +179,7 @@ export function userRoutes(r: Router) {
       const edge = (followerId: string, followingId: string) =>
         ctx.db.follow.findUnique({ where: { followerId_followingId: { followerId, followingId } }, select: { id: true } })
       const [counts, mine, theirs, streak] = await Promise.all([
-        followCounts(ctx.db, target.id, await profileClipsWhere(ctx.db, user.id, target.id)),
+        followCounts(ctx.db, target.id, user.id, await profileClipsWhere(ctx.db, user.id, target.id)),
         isSelf ? null : edge(user.id, target.id),
         isSelf ? null : edge(target.id, user.id),
         ctx.db.userStreak.findUnique({ where: { userId: target.id }, select: { currentStreak: true } }),
@@ -284,7 +284,7 @@ export function userRoutes(r: Router) {
         create: { followerId: user.id, followingId: target.id },
         update: {},
       })
-      return { isFollowing: true, followers: await countFollowers(ctx.db, target.id) }
+      return { isFollowing: true, followers: await countFollowers(ctx.db, target.id, user.id) }
     },
   })
 
@@ -298,7 +298,7 @@ export function userRoutes(r: Router) {
     async handler({ ctx, user, params }) {
       const target = await loadVisibleUser(ctx.db, user.id, params.username)
       await ctx.db.follow.deleteMany({ where: { followerId: user.id, followingId: target.id } })
-      return { isFollowing: false, followers: await countFollowers(ctx.db, target.id) }
+      return { isFollowing: false, followers: await countFollowers(ctx.db, target.id, user.id) }
     },
   })
 }

@@ -3,7 +3,7 @@ import type { Db } from '../lib/db.js'
 import { notFound } from '../lib/errors.js'
 import { activeGroupIds, postedAttemptsWhere } from './dares.js'
 import { publicUserSelect } from './profile.js'
-import { friendshipState, isBlockedEitherWay } from './social.js'
+import { blockedUserIds, friendshipState, isBlockedEitherWay } from './social.js'
 
 /** Resolves a profile by username. Missing, deleted, banned and blocked (either way) users are all 404. */
 export async function loadVisibleUser(db: Db, viewerId: string, username: string) {
@@ -31,16 +31,20 @@ export async function profileClipsWhere(db: Db, viewerId: string, userId: string
   return { AND: [base, { userId }, { dare: { OR: [{ groupId: null }, { groupId: { in: groupIds } }] } }] }
 }
 
-/** Followers who are still live accounts; the one definition used by profile counts and follow responses. */
-export const countFollowers = (db: Db, userId: string) =>
-  db.follow.count({ where: { followingId: userId, follower: { deletedAt: null, bannedAt: null } } })
+/** Live accounts the viewer has no block with, matching what the followers/following lists show. */
+const visibleUser = (blocked: string[]) => ({ deletedAt: null, bannedAt: null, id: { notIn: blocked } })
 
-export async function followCounts(db: Db, userId: string, postsWhere: Prisma.DareAttemptWhereInput) {
-  const live = { deletedAt: null, bannedAt: null }
+export async function countFollowers(db: Db, userId: string, viewerId: string) {
+  const blocked = await blockedUserIds(db, viewerId)
+  return db.follow.count({ where: { followingId: userId, follower: visibleUser(blocked) } })
+}
+
+export async function followCounts(db: Db, userId: string, viewerId: string, postsWhere: Prisma.DareAttemptWhereInput) {
+  const blocked = await blockedUserIds(db, viewerId)
   const [posts, followers, following] = await Promise.all([
     db.dareAttempt.count({ where: postsWhere }),
-    countFollowers(db, userId),
-    db.follow.count({ where: { followerId: userId, following: live } }),
+    db.follow.count({ where: { followingId: userId, follower: visibleUser(blocked) } }),
+    db.follow.count({ where: { followerId: userId, following: visibleUser(blocked) } }),
   ])
   return { posts, followers, following }
 }
