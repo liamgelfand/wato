@@ -5,6 +5,7 @@ import Animated, { FadeIn } from 'react-native-reanimated'
 import type { DmThread, Group } from '../../lib/api-v2/endpoints'
 import { ScreenShell } from '../../components/screen-shell'
 import { ErrorState, RowSkeletons } from '../../components/state-views'
+import { UserLink } from '../../components/people/user-link'
 import { Avatar } from '../../components/ui/avatar'
 import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
@@ -122,7 +123,9 @@ export default function ChatsTab() {
                   onPress={() => router.push(`/messages/${t.id}` as never)}
                   style={[card, styles.row]}
                 >
-                  <Avatar name={name} uri={t.other.avatarUrl} size={48} />
+                  <UserLink user={t.other}>
+                    <Avatar name={name} uri={t.other.avatarUrl} size={48} />
+                  </UserLink>
                   <View style={styles.text}>
                     <Text variant="bodyStrong" numberOfLines={1}>
                       {name}

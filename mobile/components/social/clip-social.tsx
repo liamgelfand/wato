@@ -12,6 +12,7 @@ import { MIN_TOUCH, radii, spacing } from '../../theme/layout'
 import { fontFamily } from '../../theme/typography'
 import { useTheme } from '../../theme/use-theme'
 import { Avatar } from '../ui/avatar'
+import { UserLink } from '../people/user-link'
 import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
 import { applyReaction, ReactionBar, type ReactionKind, type ReactionState } from '../ui/reaction-bar'
@@ -173,11 +174,15 @@ export function ClipComments({ attemptId, myUserId, isClipOwner }: { attemptId: 
         }
         renderItem={({ item }) => (
           <View style={styles.row}>
-            <Avatar name={item.author.displayName || item.author.username} uri={item.author.avatarUrl} size={32} />
+            <UserLink user={item.author}>
+              <Avatar name={item.author.displayName || item.author.username} uri={item.author.avatarUrl} size={32} />
+            </UserLink>
             <View style={styles.flex}>
-              <Text variant="label" tone="textMuted">
-                @{item.author.username}
-              </Text>
+              <UserLink user={item.author}>
+                <Text variant="label" tone="textMuted">
+                  @{item.author.username}
+                </Text>
+              </UserLink>
               <Text>{item.body}</Text>
             </View>
             {item.author.id === myUserId || isClipOwner ? (

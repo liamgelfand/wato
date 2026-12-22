@@ -41,12 +41,26 @@ export type PublicUser = z.infer<typeof publicUserSchema>
 export const friendshipStateSchema = z.enum(['NONE', 'FRIENDS', 'REQUEST_SENT', 'REQUEST_RECEIVED'])
 export type FriendshipState = z.infer<typeof friendshipStateSchema>
 
+export const profileCountsSchema = z.object({
+  posts: z.number().int().nonnegative(),
+  followers: z.number().int().nonnegative(),
+  following: z.number().int().nonnegative(),
+})
+export type ProfileCounts = z.infer<typeof profileCountsSchema>
+
 export const publicProfileSchema = publicUserSchema.extend({
   isPrivate: z.boolean(),
   /** Hidden (null) when the profile is private and the viewer is not a friend. */
   bio: z.string().nullable(),
   campus: campusSummarySchema.nullable(),
   friendship: friendshipStateSchema,
+  isSelf: z.boolean(),
+  /** The viewer follows this user. */
+  isFollowing: z.boolean(),
+  followsYou: z.boolean(),
+  counts: profileCountsSchema,
+  /** Current activity streak in days; null when unknown. */
+  streak: z.number().int().nonnegative().nullable(),
 })
 export type PublicProfile = z.infer<typeof publicProfileSchema>
 
@@ -84,3 +98,16 @@ export const avatarUploadResponseSchema = z.object({
   uploadUrl: z.url(),
   expiresAt: z.iso.datetime(),
 })
+
+/** A row in a followers/following list, with the viewer's own follow state for that user. */
+export const followEntrySchema = z.object({
+  user: publicUserSchema,
+  isFollowing: z.boolean(),
+  isSelf: z.boolean(),
+  followedAt: z.iso.datetime(),
+})
+export type FollowEntry = z.infer<typeof followEntrySchema>
+export const followPageSchema = z.object({ items: z.array(followEntrySchema), nextCursor: z.string().nullable() })
+
+export const followStateSchema = z.object({ isFollowing: z.boolean(), followers: z.number().int().nonnegative() })
+export const usernameParamSchema = z.object({ username: usernameSchema })

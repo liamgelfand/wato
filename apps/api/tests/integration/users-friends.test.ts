@@ -55,7 +55,7 @@ describe('GET /users/:username', () => {
     const [viewer, target] = [await makeUser(t), await makeUser(t, { name: 'Target' })]
     const res = await call(viewer, 'GET', `/users/${target.username}`)
     expect(res.statusCode).toBe(200)
-    expect(Object.keys(res.json()).sort()).toEqual(['avatarUrl', 'bio', 'campus', 'displayName', 'friendship', 'id', 'isPrivate', 'username'])
+    expect(Object.keys(res.json()).sort()).toEqual(['avatarUrl', 'bio', 'campus', 'counts', 'displayName', 'followsYou', 'friendship', 'id', 'isFollowing', 'isPrivate', 'isSelf', 'streak', 'username'])
     expect(res.body).not.toContain(target.email)
   })
 

@@ -11,6 +11,8 @@ import {
   dareSchema,
   dareTemplateListSchema,
   feedPageSchema,
+  followPageSchema,
+  followStateSchema,
   friendPageSchema,
   friendRequestPageSchema,
   friendRequestSchema,
@@ -52,6 +54,7 @@ export type TokenResponse = Infer<typeof tokenResponseSchema>
 export type SelfProfile = Infer<typeof selfProfileSchema>
 export type PublicProfile = Infer<typeof publicProfileSchema>
 export type PublicUser = Infer<typeof userSearchResponseSchema>['items'][number]
+export type FollowEntry = Infer<typeof followPageSchema>['items'][number]
 export type Friend = Infer<typeof friendSchema>
 export type FriendRequest = Infer<typeof friendRequestSchema>
 export type Block = Infer<typeof blockSchema>
@@ -120,6 +123,14 @@ export function createEndpoints(api: ApiClient) {
           signal,
         }),
       byUsername: (username: string) => api.get(`/users/${seg(username)}`, { schema: publicProfileSchema }),
+      followers: (username: string, cursor?: string): Promise<Page<FollowEntry>> =>
+        api.get(`/users/${seg(username)}/followers`, { query: { ...page, cursor }, schema: followPageSchema }),
+      following: (username: string, cursor?: string): Promise<Page<FollowEntry>> =>
+        api.get(`/users/${seg(username)}/following`, { query: { ...page, cursor }, schema: followPageSchema }),
+      clips: (username: string, cursor?: string): Promise<Page<Attempt>> =>
+        api.get(`/users/${seg(username)}/attempts`, { query: { limit: 24, cursor }, schema: feedPageSchema }),
+      follow: (username: string) => api.put(`/users/${seg(username)}/follow`, { schema: followStateSchema }),
+      unfollow: (username: string) => api.delete(`/users/${seg(username)}/follow`, { schema: followStateSchema }),
     },
     friends: {
       list: (cursor?: string): Promise<Page<Friend>> =>

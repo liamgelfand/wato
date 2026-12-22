@@ -1,6 +1,7 @@
 import { StyleSheet, View } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
 import { Avatar } from '../../components/ui/avatar'
+import { UserLink } from '../../components/people/user-link'
 import { Button } from '../../components/ui/button'
 import { EmptyState } from '../../components/ui/empty-state'
 import { Pressable } from '../../components/ui/pressable'
@@ -45,10 +46,10 @@ export default function ChallengeScreen() {
       ) : (
         <>
           <View style={styles.block}>
-            <View style={styles.giver}>
+            <UserLink user={d.giver} style={styles.giver}>
               <Avatar name={d.giver.displayName || d.giver.username} uri={d.giver.avatarUrl} size={32} />
               <Text variant="label">{d.giver.displayName || d.giver.username}</Text>
-            </View>
+            </UserLink>
             <Text variant="heading">{d.title}</Text>
             <Text tone="textMuted">{d.description}</Text>
             <Text variant="caption" tone={isExpired(d) ? 'danger' : 'textMuted'}>
@@ -81,10 +82,12 @@ export default function ChallengeScreen() {
                   onPress={() => router.push({ pathname: '/clip/[id]', params: { id: a.id } })}
                   style={styles.clip}
                 >
-                  <Avatar name={a.user.displayName || a.user.username} uri={a.user.avatarUrl} size={36} />
-                  <Text style={styles.clipName} numberOfLines={1}>
-                    {a.user.displayName || a.user.username}
-                  </Text>
+                  <UserLink user={a.user} style={styles.clipUser}>
+                    <Avatar name={a.user.displayName || a.user.username} uri={a.user.avatarUrl} size={36} />
+                    <Text style={styles.clipName} numberOfLines={1}>
+                      {a.user.displayName || a.user.username}
+                    </Text>
+                  </UserLink>
                   {a.matchesChallenge ? <MatchBadge /> : null}
                   <Text tone="textMuted">Watch</Text>
                 </Pressable>
@@ -104,5 +107,6 @@ const styles = StyleSheet.create({
   block: { gap: spacing.sm },
   giver: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   clip: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xs },
+  clipUser: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   clipName: { flex: 1 },
 })

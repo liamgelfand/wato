@@ -58,6 +58,16 @@ const FRIENDS: [U, U, 'ACCEPTED' | 'PENDING' | 'DECLINED'][] = [
   ['kira', 'avery', 'ACCEPTED'], ['leo', 'avery', 'PENDING'], ['gia', 'leo', 'DECLINED'],
 ]
 
+/** [follower, followed]: demo users follow each other so follower/following lists and counts look populated. */
+const FOLLOWS: [U, U][] = [
+  ['avery', 'blake'], ['avery', 'casey'], ['avery', 'dana'], ['avery', 'kira'], ['avery', 'ivy'],
+  ['blake', 'avery'], ['blake', 'casey'], ['blake', 'gia'], ['casey', 'avery'], ['casey', 'dana'],
+  ['dana', 'avery'], ['dana', 'casey'], ['dana', 'eli'], ['eli', 'avery'], ['eli', 'finn'],
+  ['finn', 'eli'], ['finn', 'avery'], ['gia', 'avery'], ['gia', 'hugo'], ['hugo', 'avery'],
+  ['hugo', 'ivy'], ['ivy', 'avery'], ['ivy', 'jonah'], ['jonah', 'avery'], ['jonah', 'kira'],
+  ['kira', 'avery'], ['kira', 'dana'], ['leo', 'avery'], ['leo', 'kira'],
+]
+
 const GROUPS: { slug: string; name: string; description: string; owner: U; members: U[]; privacy: 'PRIVATE' | 'PUBLIC' }[] = [
   { slug: 'demo-towers-3rd-floor', name: 'Towers 3rd Floor', description: 'Dorm floor group. Challenges stay on the hallway.', owner: 'avery', members: ['blake', 'casey', 'dana'], privacy: 'PRIVATE' },
   { slug: 'demo-frisbee-club', name: 'Frisbee Club', description: 'Club crew. Friendly dares between practices.', owner: 'finn', members: ['eli', 'gia', 'jonah'], privacy: 'PUBLIC' },
@@ -119,9 +129,9 @@ export const DARES: DareSpec[] = [
     custom: { title: 'Michelin spoonful', description: 'Take one spoonful of dessert, close your eyes, and rate it like a Michelin critic. Dramatic pause required.', category: 'FOOD' },
   },
   { key: 'frisbee-open', giver: 'eli', group: 'demo-frisbee-club', state: 'pending', custom: { title: 'Sunset frisbee toss', description: 'Catch a frisbee at golden hour and post the best throw of the week.', category: 'OUTDOORS' } },
-  { key: 'trend-lipsync', giver: 'kira', state: 'pending', custom: { title: 'Dining hall lip sync', description: 'Lip sync the most dramatic chorus you know while holding eye contact with your soup.', category: 'FUNNY' } },
-  { key: 'trend-sock', giver: 'hugo', state: 'pending', custom: { title: 'One-take sock toss', description: 'Land a rolled-up sock in a laundry basket across the room in one take, then celebrate like you won the title.', category: 'SKILL' } },
-  { key: 'trend-tour', giver: 'finn', state: 'pending', custom: { title: 'Hallway landmark tour', description: 'Give a 30-second tour of your dorm hallway like it is a national landmark. Full tour guide voice.', category: 'CREATIVE' } },
+  { key: 'trend-lipsync', giver: 'kira', state: 'attempted', attempts: [{ u: 'dana', kind: 'posted' }, { u: 'avery', kind: 'posted' }, { u: 'blake', kind: 'posted' }, { u: 'gia', kind: 'posted' }, { u: 'leo', kind: 'posted' }], custom: { title: 'Dining hall lip sync', description: 'Lip sync the most dramatic chorus you know while holding eye contact with your soup.', category: 'FUNNY' } },
+  { key: 'trend-sock', giver: 'hugo', state: 'attempted', attempts: [{ u: 'avery', kind: 'posted' }, { u: 'casey', kind: 'posted' }, { u: 'jonah', kind: 'posted' }, { u: 'ivy', kind: 'posted' }, { u: 'dana', kind: 'posted' }], custom: { title: 'One-take sock toss', description: 'Land a rolled-up sock in a laundry basket across the room in one take, then celebrate like you won the title.', category: 'SKILL' } },
+  { key: 'trend-tour', giver: 'finn', state: 'attempted', attempts: [{ u: 'avery', kind: 'posted' }, { u: 'eli', kind: 'posted' }, { u: 'kira', kind: 'posted' }, { u: 'hugo', kind: 'posted' }, { u: 'finn', kind: 'posted' }], custom: { title: 'Hallway landmark tour', description: 'Give a 30-second tour of your dorm hallway like it is a national landmark. Full tour guide voice.', category: 'CREATIVE' } },
 ]
 
 export interface SeedSummary {
@@ -182,6 +192,13 @@ export async function seedDemo(
       where: { requesterId_addresseeId: { requesterId: id(a), addresseeId: id(b) } },
       create: { requesterId: id(a), addresseeId: id(b), status },
       update: { status },
+    })
+  }
+  for (const [a, b] of FOLLOWS) {
+    await db.follow.upsert({
+      where: { followerId_followingId: { followerId: id(a), followingId: id(b) } },
+      create: { followerId: id(a), followingId: id(b) },
+      update: {},
     })
   }
   // A blocked user, so block handling shows up in friends lists and feeds.
