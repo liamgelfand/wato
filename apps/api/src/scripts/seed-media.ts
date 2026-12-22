@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { assertNotProduction } from './demo-data.js'
+import { findMissingMedia, mediaFiles, pickDonor, seededAttempts } from './media-plan.js'
 import { resolveMediaRoot } from '../services/media/local.js'
 import { mp4DurationSec } from '../services/media/mp4.js'
 
@@ -14,6 +15,9 @@ import { mp4DurationSec } from '../services/media/mp4.js'
  * its manifest entry muxed in (AAC in mp4, faststart), with a synthesized bed as the fallback if that download fails.
  * A file at apps/api/demo-clips/<dare>-<user>.mp4 or <dare>.mp4 (AI-generated demo content) replaces the stock clip: it is
  * transcoded to the same format, keeps its own audio, and its poster is a frame of it. See demo-clips/README.md.
+ * Every attempt seed:demo creates a clip for (derived from demo-data.ts) ends up with video, thumbnail and poster: one
+ * without its own manifest entry reuses the media of another clip of the same dare, else a stock stand-in clip.
+ * `seed-media.ts --check` only verifies those files exist and exits non-zero listing the missing ones.
  * ffmpeg is optional: without it the clips stay silent and a message says so. Looked up via FFMPEG_PATH, PATH, then WinGet.
  */
 
@@ -40,6 +44,16 @@ interface ManifestClip {
 
 assertNotProduction()
 const root = resolveMediaRoot(process.env.LOCAL_MEDIA_DIR)
+
+if (process.argv.includes('--check')) {
+  const missing = await findMissingMedia(root)
+  if (missing.length > 0) {
+    console.error(`${missing.length} media file(s) missing under ${root}:\n${missing.map((m) => `  ${m}`).join('\n')}`)
+    process.exit(1)
+  }
+  console.log(`ok   all ${seededAttempts().length} seeded clips have video, thumbnail and poster in ${root}`)
+  process.exit(0)
+}
 const manifest = JSON.parse(await fs.readFile(new URL('./media-manifest.json', import.meta.url), 'utf8')) as { clips: ManifestClip[] }
 
 async function download(url: string): Promise<Buffer> {
@@ -109,17 +123,31 @@ async function findOverride(clip: ManifestClip): Promise<string | null> {
   return null
 }
 
-/** Transcodes a drop-in clip to H.264/AAC mp4 fitting 720x1280 (own audio kept, none synthesized) and grabs a poster frame. */
+/** Vertical 720x1280 (scaled up/cropped to fill), 25 fps, yuv420p, bt709 tv range. */
+const OVERRIDE_VF = 'scale=w=720:h=1280:force_original_aspect_ratio=increase:out_color_matrix=bt709:out_range=tv,crop=720:1280,setsar=1,fps=25,format=yuv420p'
+
+/** Transcodes a drop-in clip to the stock encoding: H.264 Main@3.1, yuv420p, 25 fps, 720x1280, bt709 tv, AAC 44.1k, faststart. Grabs a poster frame. */
 async function installOverride(src: string, video: string, thumb: string, poster: string, tmp: string): Promise<void> {
   const out = path.join(tmp, 'override.mp4')
-  const scale = 'scale=w=720:h=1280:force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p'
-  await run(bin('ffmpeg'), ['-y', '-v', 'error', '-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-vf', scale, '-c:v', 'libx264', '-preset', 'medium', '-crf', '23', '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2', '-movflags', '+faststart', out])
+  await run(bin('ffmpeg'), [
+    '-y', '-v', 'error', '-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-vf', OVERRIDE_VF,
+    '-c:v', 'libx264', '-profile:v', 'main', '-level:v', '3.1', '-preset', 'medium', '-crf', '23', '-r', '25',
+    '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
+    '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2', '-movflags', '+faststart', out,
+  ])
   const image = path.join(tmp, 'frame.jpg')
   await run(bin('ffmpeg'), ['-y', '-v', 'error', '-ss', '1', '-i', out, '-frames:v', '1', '-q:v', '3', image])
   const jpg = await fs.readFile(image)
   await put(video, await fs.readFile(out))
   await put(thumb, jpg)
   await put(poster, jpg)
+}
+
+/** True when the installed file already has the normalized encoding (so reruns skip the transcode). */
+async function isNormalized(video: string): Promise<boolean> {
+  const { stdout } = await run(bin('ffprobe'), ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=profile,level,pix_fmt,width,height,r_frame_rate,color_space,color_range', '-of', 'json', video])
+  const v = (JSON.parse(stdout) as { streams?: Record<string, string | number>[] }).streams?.[0]
+  return !!v && v.profile === 'Main' && v.level === 31 && v.pix_fmt === 'yuv420p' && v.width === 720 && v.height === 1280 && v.r_frame_rate === '25/1' && v.color_space === 'bt709' && v.color_range === 'tv'
 }
 
 /** Replaces `video` with a copy that has the clip's audio: video stream copied, AAC audio looped/trimmed to length. */
@@ -159,7 +187,8 @@ for (const clip of manifest.clips) {
     const override = await findOverride(clip)
     if (override) {
       if (!ffmpegDir) throw new Error(`ffmpeg is required to use ${path.basename(override)}`)
-      if (!(await exists(video)) || !(await exists(thumb)) || !(await exists(poster))) await installOverride(override, video, thumb, poster, tmp)
+      const stale = (await fs.stat(override)).mtimeMs > ((await fs.stat(video).catch(() => null))?.mtimeMs ?? Infinity)
+      if (stale || !(await exists(video)) || !(await exists(thumb)) || !(await exists(poster)) || !(await isNormalized(video))) await installOverride(override, video, thumb, poster, tmp)
       if (!(await hasAudio(video))) throw new Error(`${path.basename(override)} has no audio track`)
       console.log(`ok   ${label} AI demo clip ${path.basename(override)}, own audio, mean volume ${(await meanVolume(video)).toFixed(1)} dB`)
       continue
@@ -189,6 +218,24 @@ for (const clip of manifest.clips) {
     console.error(`FAIL ${label}: ${err instanceof Error ? err.message : String(err)} (${clip.sourcePage ?? 'no source page'})`)
   }
 }
+
+// Attempts seed:demo makes a clip for but the manifest has no entry (or no working download) for: borrow media.
+const attempts = seededAttempts()
+const hasMedia = async (a: { dare: string; user: string }) => (await findMissingMedia(root, [a])).length === 0
+for (const a of attempts) {
+  if (await hasMedia(a)) continue
+  const donor = await pickDonor(a, attempts, hasMedia)
+  if (!donor) {
+    console.error(`FAIL ${a.dare}/${a.user}: no clip of ${a.dare} to reuse and no stock fallback`)
+    failed++
+    continue
+  }
+  const from = mediaFiles(root, donor)
+  const to = mediaFiles(root, a)
+  for (const key of ['video', 'thumb', 'poster'] as const) await put(to[key], await fs.readFile(from[key]))
+  console.log(`ok   ${a.dare}/${a.user} reuses media of ${donor.dare}/${donor.user}`)
+}
+
 await fs.rm(tmp, { recursive: true, force: true })
 console.log(`media directory: ${root}`)
 if (failed > 0) {
