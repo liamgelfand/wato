@@ -89,7 +89,7 @@ type DareSpec = {
 }
 
 /**
- * Written around the stock clips in media-manifest.json: each dare with a clip describes only what that clip shows.
+ * Written around the clips in media-manifest.json (stock, plus AI-generated drop-ins in demo-clips/): each dare with a clip describes only what that clip shows. bottle-flip is first so its posted attempt is the newest in the feed, and it has five attempts to rank in trending.
  * The dares without clips (pending, accepted, declined, expired) are free to be anything funny. Challenges with no
  * invite are open to everyone; invited ones are open too, the invite only notifies. Several have more than one attempt.
  */
@@ -99,34 +99,39 @@ export const DARES: DareSpec[] = [
   { key: 'declined', giver: 'casey', target: 'dana', state: 'declined', custom: { title: 'Dessert for the table', description: 'Order the whole table dessert and rate every bite like a Michelin critic.', category: 'FOOD' } },
   { key: 'expired', giver: 'eli', target: 'finn', state: 'expired', custom: { title: 'Whiteboard portrait', description: 'Draw our RA on the common room whiteboard in 20 seconds. Flattering is optional.', category: 'CREATIVE' } },
   {
+    key: 'bottle-flip', giver: 'dana', state: 'attempted',
+    attempts: [{ u: 'finn', kind: 'posted' }, { u: 'avery', kind: 'posted' }, { u: 'casey', kind: 'posted' }, { u: 'gia', kind: 'posted' }, { u: 'ivy', kind: 'posted' }],
+    custom: { title: 'Land a bottle flip on a rooftop ledge', description: 'Flip a water bottle and land it upright on a rooftop ledge, ideally at sunset. Hoodie optional, nerves of steel required.', category: 'SKILL' },
+  },
+  {
     key: 'hoop', giver: 'dana', target: 'avery', state: 'attempted', attempts: [{ u: 'avery', kind: 'posted' }],
-    custom: { title: 'Call your shot', description: 'Announce the shot like it is game seven, then sink it. Nothing but net or it does not count.', category: 'SKILL' },
+    custom: { title: 'Nothing but net', description: 'Sink a shot clean through the net, no rim, no backboard. Bonus points for filming it from under the hoop.', category: 'SKILL' },
   },
   {
     key: 'friends-1', giver: 'ivy', target: 'jonah', state: 'attempted', attempts: [{ u: 'jonah', kind: 'posted' }],
-    custom: { title: 'Parking garage juggling', description: 'Keep a soccer ball off the ground in the parking garage. Every touch has to look effortless.', category: 'SKILL' },
+    custom: { title: 'Juggle a ball 10 times', description: 'Keep a soccer ball off the ground for 10 touches in a row. Feet, knees, whatever works, but it has to look effortless.', category: 'SKILL' },
   },
   {
     key: 'friends-2', giver: 'kira', target: 'avery', state: 'attempted', attempts: [{ u: 'avery', kind: 'posted' }],
-    custom: { title: 'Guilty-pleasure power ballad', description: 'Sing the chorus of your guilty-pleasure song into a mic like the stadium is sold out. Commit to the face.', category: 'CREATIVE' },
+    custom: { title: 'Karaoke verse, any mic', description: 'Sing a karaoke verse into a mic, or anything that looks like one. Close-up, full commitment, no laughing.', category: 'CREATIVE' },
   },
   { key: 'friends-3', giver: 'gia', target: 'hugo', state: 'accepted', custom: { title: 'Instant ramen, five stars', description: 'Upgrade instant ramen with whatever the dorm kitchenette has. Plate it like a fancy restaurant.', category: 'FOOD' } },
   {
     key: 'towers-hallway', giver: 'avery', group: 'demo-towers-3rd-floor', state: 'attempted',
     attempts: [{ u: 'blake', kind: 'posted' }, { u: 'casey', kind: 'posted' }, { u: 'dana', kind: 'removed' }],
-    custom: { title: 'Parking lot dance break', description: 'Take over a parking lot or an empty court after dark and hit a full dance break. Most committed move wins the group chat.', category: 'FUNNY' },
+    custom: { title: 'Main character walk', description: 'Walk through the longest hallway or most unexpected space you can find like it is the opening scene of your movie. Props welcome: suitcase, hard hat, vest. Most dramatic walk wins the group chat.', category: 'FUNNY' },
   },
   {
     key: 'frisbee-handshake', giver: 'finn', group: 'demo-frisbee-club', state: 'attempted', attempts: [{ u: 'eli', kind: 'posted' }, { u: 'jonah', kind: 'processing' }],
-    custom: { title: 'Unrehearsed huddle', description: 'Get the squad into a hand-stack huddle on the court and break with a cheer nobody has rehearsed.', category: 'SOCIAL' },
+    custom: { title: 'Cafe laugh-off', description: 'Meet a friend at a cafe, then swap your funniest story with a laptop open between you. Real laughs only, loser buys the coffee.', category: 'SOCIAL' },
   },
   {
     key: 'library-plank', giver: 'hugo', group: 'demo-library-night-owls', state: 'attempted', attempts: [{ u: 'ivy', kind: 'posted' }],
-    custom: { title: 'Plank study session', description: 'Hold a plank while you review your notes on a tablet. Shaking is allowed, quitting is not.', category: 'FITNESS' },
+    custom: { title: 'Plank for a full song while you study', description: 'Hold a plank on a mat next to your laptop for one whole song while you keep studying. Shaking is allowed, quitting is not.', category: 'FITNESS' },
   },
   {
     key: 'critics-custom', giver: 'blake', group: 'demo-dining-hall-critics', state: 'attempted', attempts: [{ u: 'gia', kind: 'posted' }],
-    custom: { title: 'Michelin spoonful', description: 'Take one spoonful of dessert, close your eyes, and rate it like a Michelin critic. Dramatic pause required.', category: 'FOOD' },
+    custom: { title: 'Savor the spoonful', description: 'Take one spoonful of dessert, close your eyes, and savor it like a Michelin critic. Dramatic pause required.', category: 'FOOD' },
   },
   { key: 'frisbee-open', giver: 'eli', group: 'demo-frisbee-club', state: 'pending', custom: { title: 'Sunset frisbee toss', description: 'Catch a frisbee at golden hour and post the best throw of the week.', category: 'OUTDOORS' } },
   { key: 'trend-lipsync', giver: 'kira', state: 'attempted', attempts: [{ u: 'dana', kind: 'posted' }, { u: 'avery', kind: 'posted' }, { u: 'blake', kind: 'posted' }, { u: 'gia', kind: 'posted' }, { u: 'leo', kind: 'posted' }], custom: { title: 'Dining hall lip sync', description: 'Lip sync the most dramatic chorus you know while holding eye contact with your soup.', category: 'FUNNY' } },
