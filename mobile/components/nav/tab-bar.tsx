@@ -13,14 +13,14 @@ import { indicatorRanges, pillWidth } from '../../lib/tab-bar-metrics'
 
 type TabDef = { name: string; label: string; icon: IconName; iconActive: IconName }
 
-// Order and visibility are explicit: any route not listed (messages, activity) is reachable
+// Order and visibility are explicit: any route not listed (activity) is reachable
 // by link but has no tab.
 const TABS: (TabDef | 'capture')[] = [
   { name: 'index', label: 'Feed', icon: 'play-circle-outline', iconActive: 'play-circle' },
-  { name: 'explore', label: 'Dares', icon: 'flash-outline', iconActive: 'flash' },
+  { name: 'explore', label: 'Browse', icon: 'flash-outline', iconActive: 'flash' },
   'capture',
-  { name: 'friends', label: 'Groups', icon: 'people-outline', iconActive: 'people' },
-  { name: 'profile', label: 'You', icon: 'person-outline', iconActive: 'person' },
+  { name: 'chats', label: 'Chats', icon: 'chatbubble-outline', iconActive: 'chatbubble' },
+  { name: 'profile', label: 'Profile', icon: 'person-outline', iconActive: 'person' },
 ]
 
 function TabItem({

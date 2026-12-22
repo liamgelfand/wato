@@ -59,12 +59,12 @@ export default function GroupScreen() {
       toast.show({ message: 'Make someone else the owner before you leave.', tone: 'error' })
       return
     }
-    await run(() => api.groups.leave(groupId), () => router.replace('/(tabs)/friends' as never))
+    await run(() => api.groups.leave(groupId), () => router.replace('/(tabs)/chats' as never))
   }
 
   async function deleteGroup() {
     if (!(await confirm({ title: `Delete ${g?.name}?`, message: 'This removes the group for everyone.', confirmLabel: 'Delete', destructive: true }))) return
-    await run(() => api.groups.remove(groupId), () => router.replace('/(tabs)/friends' as never))
+    await run(() => api.groups.remove(groupId), () => router.replace('/(tabs)/chats' as never))
   }
 
   async function removeMember(m: GroupMember) {
