@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AppState, FlatList, StyleSheet, View, useWindowDimensions, type ListViewToken as ViewToken } from 'react-native'
 import { router } from 'expo-router'
+import { StatusBar } from 'expo-status-bar'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ClipCard } from '../../components/feed/clip-card'
 import { useClipActions } from '../../components/feed/clip-actions'
@@ -151,6 +152,8 @@ export default function FeedScreen() {
           }
         />
       ) : null}
+      {/* Video runs behind the status bar, so its icons stay light whatever the theme. */}
+      {focused ? <StatusBar style="light" /> : null}
       <View pointerEvents="box-none" style={[styles.status, { top: insets.top + spacing.sm }]}>
         <UploadStatus />
       </View>

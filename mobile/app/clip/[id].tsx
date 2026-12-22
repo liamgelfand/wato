@@ -4,6 +4,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import { router, useLocalSearchParams } from 'expo-router'
+import { StatusBar } from 'expo-status-bar'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useCurrentUser } from '../../components/auth/auth-provider'
 import { ClipCard } from '../../components/feed/clip-card'
@@ -99,6 +100,7 @@ export default function ClipDetailScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
+      <StatusBar style="light" />
       <GestureDetector gesture={swipeDown}>
         <Animated.View style={dragStyle}>
       <ClipCard
