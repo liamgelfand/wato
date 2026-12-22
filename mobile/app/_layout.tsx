@@ -1,5 +1,7 @@
+import { useEffect } from 'react'
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
+import * as SystemUI from 'expo-system-ui'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { View, ActivityIndicator } from 'react-native'
 import {
@@ -24,6 +26,11 @@ import { darkColors } from '../theme/colors'
 
 function AppShell() {
   const { colors, isDark } = useTheme()
+
+  // Root window color: no black fallback behind the content on either platform.
+  useEffect(() => {
+    void SystemUI.setBackgroundColorAsync(colors.background)
+  }, [colors.background])
 
   return (
     <>
