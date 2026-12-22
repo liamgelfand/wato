@@ -16,9 +16,9 @@ export default function TabLayout() {
       screenOptions={{ lazy: true, lazyPreloadDistance: 1, swipeEnabled: true, animationEnabled: true }}
     >
       <TopTabs.Screen name="index" options={{ title: 'Feed' }} />
-      <TopTabs.Screen name="explore" options={{ title: 'Dares' }} />
-      <TopTabs.Screen name="friends" options={{ title: 'Groups' }} />
-      <TopTabs.Screen name="profile" options={{ title: 'You' }} />
+      <TopTabs.Screen name="explore" options={{ title: 'Browse' }} />
+      <TopTabs.Screen name="chats" options={{ title: 'Chats' }} />
+      <TopTabs.Screen name="profile" options={{ title: 'Profile' }} />
     </TopTabs>
   )
 }
