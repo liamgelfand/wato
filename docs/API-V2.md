@@ -148,7 +148,12 @@ Generated from the route registry (`app.routeTable`); a unit test fails if a rou
 | `POST /users/me/delete-code` | user | Email a code that authorises account deletion | 202 | delete-code-user: 3/3600s per user |
 | `DELETE /users/me` | user | Delete your account (soft delete, purged later). Needs the emailed code and your password | 204 | delete-account-user: 10/3600s per user |
 | `GET /users/username-available` | user | Is a username free? | 200 | username-check-user: 60/60s per user |
-| `GET /users/:username` | user | Public profile (404 if missing, deleted or blocked in either direction) | 200 | profile-view-user: 120/60s per user |
+| `GET /users/:username` | user | Public profile with post/follower/following counts, streak and your follow state (404 if missing, deleted or blocked in either direction) | 200 | profile-view-user: 120/60s per user |
+| `GET /users/:username/followers` | user | Followers, newest first, with your follow state per row (cursor paginated; blocked/deleted hidden; empty for private profiles unless friend or self) | 200 | profile-followers-user: 120/60s per user |
+| `GET /users/:username/following` | user | Who they follow (same rules as followers) | 200 | profile-following-user: 120/60s per user |
+| `GET /users/:username/attempts` | user | Their posted clips, newest first (cursor paginated; removed, hidden, blocked and non-member group clips excluded; empty for private profiles unless friend or self) | 200 | profile-clips-user: 120/60s per user |
+| `PUT /users/:username/follow` | user | Follow a user (idempotent; 400 for yourself) | 200 | follow-user: 120/3600s per user |
+| `DELETE /users/:username/follow` | user | Unfollow a user (idempotent) | 200 | |
 | `GET /friends` | adult | Your friends (paginated) | 200 | - |
 | `GET /friends/search` | adult | Search users by username prefix (excludes you, blocked and deleted users) | 200 | user-search-user: 60/60s per user |
 | `GET /friends/requests` | adult | Pending friend requests (incoming or outgoing) | 200 | - |

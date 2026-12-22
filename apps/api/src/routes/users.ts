@@ -4,22 +4,28 @@ import {
   avatarUploadResponseSchema,
   confirmAgeRequestSchema,
   deleteAccountRequestSchema,
+  feedPageSchema,
+  followPageSchema,
+  followStateSchema,
+  paginationQuerySchema,
   publicProfileSchema,
   selfProfileSchema,
   updateProfileRequestSchema,
   usernameAvailabilityQuerySchema,
   usernameAvailabilityResponseSchema,
-  usernameSchema,
+  usernameParamSchema,
 } from '@wato/contracts'
-import { z } from 'zod'
-import { AppError, badRequest, conflict, notFound } from '../lib/errors.js'
+import { AppError, badRequest, conflict } from '../lib/errors.js'
 import type { Router } from '../lib/router.js'
 import { assertAdult } from '../services/auth.js'
 import { checkCode, issueCode } from '../services/codes.js'
 import { departAllGroups } from '../services/groups.js'
+import { keysetAfter, toKeysetPage } from '../lib/pagination.js'
+import { attemptSelect, toAttempt } from '../services/dares.js'
+import { canSeeProfileContent, countFollowers, followCounts, loadVisibleUser, profileClipsWhere } from '../services/follows.js'
 import { loadSelfProfile, publicUserSelect, toPublicUser } from '../services/profile.js'
 import { revokeAllSessions } from '../services/sessions.js'
-import { friendshipState, isBlockedEitherWay, isReservedUsername } from '../services/social.js'
+import { blockedUserIds, friendshipState, isReservedUsername } from '../services/social.js'
 
 export function userRoutes(r: Router) {
   r.route({
@@ -163,26 +169,136 @@ export function userRoutes(r: Router) {
     summary: 'Public profile (404 if missing, deleted or blocked in either direction)',
     auth: 'user',
     limits: [{ name: 'profile-view-user', max: 120, windowSec: 60, by: 'user' }],
-    params: z.object({ username: usernameSchema }),
+    params: usernameParamSchema,
     response: publicProfileSchema,
     async handler({ ctx, user, params }) {
-      const target = await ctx.db.user.findFirst({
-        where: { username: { equals: params.username, mode: 'insensitive' }, deletedAt: null, bannedAt: null },
-        select: { ...publicUserSelect, bio: true, isPrivate: true, campus: { select: { slug: true, name: true } } },
-      })
-      if (!target) throw notFound('User not found')
+      const target = await loadVisibleUser(ctx.db, user.id, params.username)
       const isSelf = target.id === user.id
-      if (!isSelf && (await isBlockedEitherWay(ctx.db, user.id, target.id))) throw notFound('User not found')
-
       const friendship = isSelf ? 'NONE' : await friendshipState(ctx.db, user.id, target.id)
       const canSeeDetails = isSelf || !target.isPrivate || friendship === 'FRIENDS'
+      const edge = (followerId: string, followingId: string) =>
+        ctx.db.follow.findUnique({ where: { followerId_followingId: { followerId, followingId } }, select: { id: true } })
+      const [counts, mine, theirs, streak] = await Promise.all([
+        followCounts(ctx.db, target.id, await profileClipsWhere(ctx.db, user.id, target.id)),
+        isSelf ? null : edge(user.id, target.id),
+        isSelf ? null : edge(target.id, user.id),
+        ctx.db.userStreak.findUnique({ where: { userId: target.id }, select: { currentStreak: true } }),
+      ])
       return {
         ...toPublicUser(target),
         isPrivate: target.isPrivate,
         bio: canSeeDetails ? target.bio : null,
         campus: canSeeDetails ? target.campus : null,
         friendship,
+        isSelf,
+        isFollowing: !!mine,
+        followsYou: !!theirs,
+        counts: canSeeDetails ? counts : { ...counts, posts: 0 },
+        streak: canSeeDetails ? (streak?.currentStreak ?? null) : null,
       }
+    },
+  })
+
+  for (const dir of ['followers', 'following'] as const) {
+    const otherKey = dir === 'followers' ? 'follower' : 'following'
+    r.route({
+      method: 'GET',
+      url: `/users/:username/${dir}`,
+      summary: `Who ${dir === 'followers' ? 'follows this user' : 'this user follows'} (block-aware, cursor paginated; empty for private profiles you cannot see)`,
+      auth: 'user',
+      limits: [{ name: `profile-${dir}-user`, max: 120, windowSec: 60, by: 'user' }],
+      params: usernameParamSchema,
+      query: paginationQuerySchema,
+      response: followPageSchema,
+      async handler({ ctx, user, params, query }) {
+        const target = await loadVisibleUser(ctx.db, user.id, params.username)
+        if (!(await canSeeProfileContent(ctx.db, user.id, target))) return { items: [], nextCursor: null }
+        const blocked = await blockedUserIds(ctx.db, user.id)
+        const rows = await ctx.db.follow.findMany({
+          where: {
+            AND: [
+              dir === 'followers' ? { followingId: target.id } : { followerId: target.id },
+              { [otherKey]: { deletedAt: null, bannedAt: null, id: { notIn: blocked } } },
+              keysetAfter('createdAt', query.cursor),
+            ],
+          },
+          select: { id: true, createdAt: true, follower: { select: publicUserSelect }, following: { select: publicUserSelect } },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: query.limit + 1,
+        })
+        const page = toKeysetPage(rows, query.limit, (row) => row.createdAt, (row) => row)
+        const ids = page.items.map((row) => row[otherKey].id)
+        const mine = new Set(
+          (await ctx.db.follow.findMany({ where: { followerId: user.id, followingId: { in: ids } }, select: { followingId: true } })).map((f) => f.followingId),
+        )
+        return {
+          items: page.items.map((row) => ({
+            user: toPublicUser(row[otherKey]),
+            isFollowing: mine.has(row[otherKey].id),
+            isSelf: row[otherKey].id === user.id,
+            followedAt: row.createdAt.toISOString(),
+          })),
+          nextCursor: page.nextCursor,
+        }
+      },
+    })
+  }
+
+  r.route({
+    method: 'GET',
+    url: '/users/:username/attempts',
+    summary: "A user's posted clips, newest first (visibility-filtered, cursor paginated)",
+    auth: 'user',
+    limits: [{ name: 'profile-clips-user', max: 120, windowSec: 60, by: 'user' }],
+    params: usernameParamSchema,
+    query: paginationQuerySchema,
+    response: feedPageSchema,
+    async handler({ ctx, user, params, query }) {
+      const target = await loadVisibleUser(ctx.db, user.id, params.username)
+      if (!(await canSeeProfileContent(ctx.db, user.id, target))) return { items: [], nextCursor: null }
+      const where = await profileClipsWhere(ctx.db, user.id, target.id)
+      const rows = await ctx.db.dareAttempt.findMany({
+        where: { AND: [where, keysetAfter('postedAt', query.cursor)] },
+        select: attemptSelect,
+        orderBy: [{ postedAt: 'desc' }, { id: 'desc' }],
+        take: query.limit + 1,
+      })
+      const page = toKeysetPage(rows, query.limit, (row) => row.postedAt ?? row.createdAt, (row) => row)
+      return { items: await Promise.all(page.items.map((row) => toAttempt(ctx, row))), nextCursor: page.nextCursor }
+    },
+  })
+
+  r.route({
+    method: 'PUT',
+    url: '/users/:username/follow',
+    summary: 'Follow a user (idempotent)',
+    auth: 'user',
+    limits: [{ name: 'follow-user', max: 120, windowSec: 3600, by: 'user' }],
+    params: usernameParamSchema,
+    response: followStateSchema,
+    async handler({ ctx, user, params }) {
+      const target = await loadVisibleUser(ctx.db, user.id, params.username)
+      if (target.id === user.id) throw badRequest('CANNOT_FOLLOW_SELF', "You can't follow yourself")
+      await ctx.db.follow.upsert({
+        where: { followerId_followingId: { followerId: user.id, followingId: target.id } },
+        create: { followerId: user.id, followingId: target.id },
+        update: {},
+      })
+      return { isFollowing: true, followers: await countFollowers(ctx.db, target.id) }
+    },
+  })
+
+  r.route({
+    method: 'DELETE',
+    url: '/users/:username/follow',
+    summary: 'Unfollow a user (idempotent)',
+    auth: 'user',
+    params: usernameParamSchema,
+    response: followStateSchema,
+    async handler({ ctx, user, params }) {
+      const target = await loadVisibleUser(ctx.db, user.id, params.username)
+      await ctx.db.follow.deleteMany({ where: { followerId: user.id, followingId: target.id } })
+      return { isFollowing: false, followers: await countFollowers(ctx.db, target.id) }
     },
   })
 }

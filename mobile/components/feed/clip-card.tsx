@@ -16,6 +16,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets'
 import type { Attempt } from '../../lib/api-v2/endpoints'
 import { Avatar } from '../ui/avatar'
+import { UserLink } from '../people/user-link'
 import { Button } from '../ui/button'
 import { Icon, type IconName } from '../ui/icon'
 import { IconButton } from '../ui/icon-button'
@@ -346,12 +347,12 @@ function ClipCardBase({
               {attempt.dare.title}
             </Text>
             {attempt.matchesChallenge ? <MatchBadge /> : null}
-            <View style={styles.author}>
+            <UserLink user={attempt.user} style={styles.author}>
               <Avatar name={name} uri={attempt.user.avatarUrl} size={28} />
               <Text variant="label" tone="onVideo" numberOfLines={1} style={styles.authorName}>
                 @{attempt.user.username}
               </Text>
-            </View>
+            </UserLink>
           </Pressable>
         </View>
 

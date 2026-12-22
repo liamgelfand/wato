@@ -3,6 +3,7 @@ import { View } from 'react-native'
 import { ScreenShell } from '../../components/screen-shell'
 import { ErrorState, RowSkeletons } from '../../components/state-views'
 import { Avatar } from '../../components/ui/avatar'
+import { UserLink } from '../../components/people/user-link'
 import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
 import { EmptyState } from '../../components/ui/empty-state'
@@ -40,7 +41,9 @@ export default function MessagesScreen() {
                 onPress={() => router.push(`/messages/${t.id}` as never)}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm }}
               >
-                <Avatar name={name} uri={t.other.avatarUrl} size={48} />
+                <UserLink user={t.other}>
+                  <Avatar name={name} uri={t.other.avatarUrl} size={48} />
+                </UserLink>
                 <View style={{ flex: 1 }}>
                   <Text variant="label">{name}</Text>
                   <Text tone="textMuted" numberOfLines={1}>

@@ -3,6 +3,7 @@ import type { Dare } from '../../lib/api-v2/endpoints'
 import { canAttempt, clipCountLabel, expiryLabel, isExpired } from '../../lib/dares/dare-view'
 import { spacing } from '../../theme/layout'
 import { Avatar } from '../ui/avatar'
+import { UserLink } from '../people/user-link'
 import { Button } from '../ui/button'
 import { Card } from '../ui/card'
 import { Pressable } from '../ui/pressable'
@@ -30,11 +31,15 @@ export function DareRow({ dare, mine, busy, onOpen, onFilm, onCancel }: Props) {
     <Pressable accessibilityRole="button" accessibilityLabel={dare.title} onPress={() => onOpen(dare)}>
       <Card style={styles.card}>
         <View style={styles.head}>
-          <Avatar name={giverName} uri={dare.giver.avatarUrl} size={36} />
+          <UserLink user={dare.giver}>
+            <Avatar name={giverName} uri={dare.giver.avatarUrl} size={36} />
+          </UserLink>
           <View style={styles.headText}>
-            <Text variant="label" numberOfLines={1}>
-              {giverName}
-            </Text>
+            <UserLink user={dare.giver}>
+              <Text variant="label" numberOfLines={1}>
+                {giverName}
+              </Text>
+            </UserLink>
             <Text variant="caption" tone={expired ? 'danger' : 'textMuted'}>
               {status} · {clipCountLabel(dare.attemptCount)}
             </Text>
