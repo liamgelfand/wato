@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { assertNotProduction } from './demo-data.js'
 import { resolveMediaRoot } from '../services/media/local.js'
@@ -11,6 +12,8 @@ import { mp4DurationSec } from '../services/media/mp4.js'
  * stream uids and poster keys seed:demo uses. Skips files already present, so reruns are cheap. Mixkit provides the
  * poster images too. Mixkit videos have no audio track, so when ffmpeg is installed each clip gets the audio listed in
  * its manifest entry muxed in (AAC in mp4, faststart), with a synthesized bed as the fallback if that download fails.
+ * A file at apps/api/demo-clips/<dare>-<user>.mp4 or <dare>.mp4 (AI-generated demo content) replaces the stock clip: it is
+ * transcoded to the same format, keeps its own audio, and its poster is a frame of it. See demo-clips/README.md.
  * ffmpeg is optional: without it the clips stay silent and a message says so. Looked up via FFMPEG_PATH, PATH, then WinGet.
  */
 
@@ -26,11 +29,13 @@ interface ManifestAudio {
 interface ManifestClip {
   dare: string
   user: string
-  sourcePage: string
-  videoUrl: string
-  thumbnailUrl: string
+  sourcePage?: string
+  videoUrl?: string
+  thumbnailUrl?: string
   fit: 'good' | 'loose'
-  audio: ManifestAudio
+  audio?: ManifestAudio
+  /** True for demo-clips entries, which have no download URLs. */
+  aiGenerated?: boolean
 }
 
 assertNotProduction()
@@ -93,6 +98,30 @@ const SYNTH: Record<ManifestAudio['kind'], string[]> = {
   ambience: ['-f', 'lavfi', '-i', 'anoisesrc=color=pink:amplitude=0.4,lowpass=f=1500,tremolo=f=0.5:d=0.4', '-filter_complex', '[1:a]anull[a]'],
 }
 
+const DEMO_CLIPS_DIR = fileURLToPath(new URL('../../demo-clips/', import.meta.url))
+
+/** The drop-in AI clip for this manifest entry, if one exists. */
+async function findOverride(clip: ManifestClip): Promise<string | null> {
+  for (const name of [`${clip.dare}-${clip.user}`, clip.dare]) {
+    const file = path.join(DEMO_CLIPS_DIR, `${name}.mp4`)
+    if (await exists(file)) return file
+  }
+  return null
+}
+
+/** Transcodes a drop-in clip to H.264/AAC mp4 fitting 720x1280 (own audio kept, none synthesized) and grabs a poster frame. */
+async function installOverride(src: string, video: string, thumb: string, poster: string, tmp: string): Promise<void> {
+  const out = path.join(tmp, 'override.mp4')
+  const scale = 'scale=w=720:h=1280:force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p'
+  await run(bin('ffmpeg'), ['-y', '-v', 'error', '-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-vf', scale, '-c:v', 'libx264', '-preset', 'medium', '-crf', '23', '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2', '-movflags', '+faststart', out])
+  const image = path.join(tmp, 'frame.jpg')
+  await run(bin('ffmpeg'), ['-y', '-v', 'error', '-ss', '1', '-i', out, '-frames:v', '1', '-q:v', '3', image])
+  const jpg = await fs.readFile(image)
+  await put(video, await fs.readFile(out))
+  await put(thumb, jpg)
+  await put(poster, jpg)
+}
+
 /** Replaces `video` with a copy that has the clip's audio: video stream copied, AAC audio looped/trimmed to length. */
 async function addAudio(video: string, audio: ManifestAudio, tmp: string): Promise<string> {
   const duration = mp4DurationSec(await fs.readFile(video)) ?? 10
@@ -127,6 +156,15 @@ for (const clip of manifest.clips) {
   const thumb = path.join(root, 'thumbnails', `${uid}.jpg`)
   const poster = path.join(root, 'objects', 'seed', 'posters', `${clip.dare}-${clip.user}.jpg`)
   try {
+    const override = await findOverride(clip)
+    if (override) {
+      if (!ffmpegDir) throw new Error(`ffmpeg is required to use ${path.basename(override)}`)
+      if (!(await exists(video)) || !(await exists(thumb)) || !(await exists(poster))) await installOverride(override, video, thumb, poster, tmp)
+      if (!(await hasAudio(video))) throw new Error(`${path.basename(override)} has no audio track`)
+      console.log(`ok   ${label} AI demo clip ${path.basename(override)}, own audio, mean volume ${(await meanVolume(video)).toFixed(1)} dB`)
+      continue
+    }
+    if (!clip.videoUrl || !clip.thumbnailUrl || !clip.audio) throw new Error(`no download for ${clip.dare}; add demo-clips/${clip.dare}.mp4`)
     if (!(await exists(video))) {
       const data = await download(clip.videoUrl)
       if (mp4DurationSec(data) === null) throw new Error('download is not a readable MP4')
@@ -148,7 +186,7 @@ for (const clip of manifest.clips) {
     console.log(`ok   ${label} (${clip.fit} match) ${sound}`)
   } catch (err) {
     failed++
-    console.error(`FAIL ${label}: ${err instanceof Error ? err.message : String(err)} (${clip.sourcePage})`)
+    console.error(`FAIL ${label}: ${err instanceof Error ? err.message : String(err)} (${clip.sourcePage ?? 'no source page'})`)
   }
 }
 await fs.rm(tmp, { recursive: true, force: true })
