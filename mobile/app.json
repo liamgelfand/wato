@@ -1,6 +1,7 @@
 {
   "expo": {
     "name": "Wato",
+    "icon": "./assets/icon.png",
     "slug": "wato",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -91,6 +92,10 @@
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0C0B0A"
+      },
       "intentFilters": [
         {
           "action": "VIEW",
@@ -99,6 +104,9 @@
           "category": ["BROWSABLE", "DEFAULT"]
         }
       ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "expo-router",
@@ -126,7 +134,7 @@
       "expo-video",
       [
         "expo-splash-screen",
-        { "backgroundColor": "#0C0B0A", "resizeMode": "contain" }
+        { "image": "./assets/splash-icon.png", "backgroundColor": "#0C0B0A", "resizeMode": "contain", "imageWidth": 200 }
       ]
     ]
   }
